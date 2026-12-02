@@ -14,12 +14,9 @@ export const ULA_REPORT_TABS = [
 ]
 
 export const ULA_VISIT_OPTIONS = [
-  { value: '', label: 'All visit statuses' },
-  { value: 'first_complete', label: '1st visit complete' },
-  { value: 'second_pending', label: '2nd visit pending' },
-  { value: 'complete_site', label: 'Complete sites' },
-  { value: 'complete_first', label: 'Complete on 1st visit' },
-  { value: 'complete_second', label: '2nd visit complete' },
+  { value: '', label: 'All site visits' },
+  { value: 'only_first', label: 'Only 1st visit done' },
+  { value: 'both_done', label: 'Both visits done' },
 ]
 
 const GROUP_HEADERS = [
@@ -184,12 +181,22 @@ export const filterUlaDashboardRows = (rows, filters) => {
     if (filters.district && row.district !== filters.district) return false
     if (filters.block && row.block !== filters.block) return false
     if (filters.panchayat && row.panchayat !== filters.panchayat) return false
-    if (filters.approval !== '' && filters.approval != null && Number(row.approvalStatus) !== Number(filters.approval)) {
+    const visitGroup = ulaSimpleVisit(row)
+    if (filters.approval !== '' && filters.approval != null) {
+      if (visitGroup !== 'both_done') return false
+      if (Number(row.approvalStatus) !== Number(filters.approval)) return false
+    }
+    if (filters.visit === 'only_first' && visitGroup !== 'only_first') return false
+    else if (filters.visit === 'second_pending' && !ulaSecondVisitIsPending(row)) return false
+    else if ((filters.visit === 'both_done' || filters.visit === 'complete_site') && visitGroup !== 'both_done') return false
+    else if (filters.visit === 'first_complete' && row.visitKey === 'incomplete') return false
+    else if (
+      filters.visit &&
+      !['only_first', 'second_pending', 'both_done', 'complete_site', 'first_complete'].includes(filters.visit) &&
+      row.visitKey !== filters.visit
+    ) {
       return false
     }
-    if (filters.visit === 'first_complete' && row.visitKey === 'incomplete') return false
-    else if (filters.visit === 'complete_site' && !ulaVisitCompleteNote(row)) return false
-    else if (filters.visit && filters.visit !== 'first_complete' && filters.visit !== 'complete_site' && row.visitKey !== filters.visit) return false
     if (filters.surveyor) {
       const dle = String(row.dleName || '').trim() || 'Not assigned'
       if (dle !== filters.surveyor) return false
@@ -230,9 +237,33 @@ export const ulaVisitCompleteNote = (row) => {
     row.visitKey === 'complete_first' ||
     (row.visitsReady === true && !secondDone) ||
     (row.solarMeterOnFirst === true && row.firstVisitComplete === true && !row.secondVisitPending && !secondDone)
-  if (secondDone) return 'Complete site — 1st and 2nd visit done'
-  if (firstDone) return 'Complete site — both visits done on 1st visit'
+  if (secondDone) return 'Both visits done — 1st and 2nd visit'
+  if (firstDone) return 'Both visits done — finished on the 1st visit'
   return ''
+}
+
+/** only_first: the 2nd visit is not done. both_done: 1st and 2nd are done, or both were finished on the 1st visit. */
+export const ulaSimpleVisit = (row) => (ulaVisitCompleteNote(row) ? 'both_done' : 'only_first')
+
+export const ulaSecondVisitIsPending = (row) =>
+  ulaSimpleVisit(row) === 'only_first' && (row?.visitKey === 'second_pending' || row?.secondVisitPending === true)
+
+/** One site per CA. Approval counts are only for sites where both visits are done. */
+export const summarizeSimpleUlaVisits = (rows) => {
+  const sites = uniqueUlaReportSites(rows)
+  const onlyFirst = sites.filter((row) => ulaSimpleVisit(row) === 'only_first')
+  const bothDone = sites.filter((row) => ulaSimpleVisit(row) === 'both_done')
+  const statusOf = (row) => Number(row.approvalStatus ?? row.approval_status ?? 0)
+  return {
+    total: sites.length,
+    onlyFirst: onlyFirst.length,
+    secondPending: onlyFirst.filter((row) => ulaSecondVisitIsPending(row)).length,
+    bothDone: bothDone.length,
+    approved: bothDone.filter((row) => statusOf(row) === 1).length,
+    rejected: bothDone.filter((row) => statusOf(row) === 2).length,
+    pending: bothDone.filter((row) => statusOf(row) !== 1 && statusOf(row) !== 2).length,
+    sites,
+  }
 }
 
 /** Every saved visit. A repeat visit is the same CA visited again after admin rejected it, and that extra visit is counted only here. */

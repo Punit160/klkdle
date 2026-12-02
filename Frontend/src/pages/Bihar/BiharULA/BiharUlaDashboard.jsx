@@ -41,12 +41,10 @@ import {
   reportTableFor,
   slugFilePart,
   summarizeUlaOutcomes,
-  summarizeUlaRows,
   surveyDayKey,
   istDayKey,
   istTodayKey,
-  adminRejectedUlaSites,
-  countUlaVisitEvents,
+  summarizeSimpleUlaVisits,
   ulaRepeatVisitCount,
   ulaVisitCompleteNote,
   splitUlaCurrentAndRejected,
@@ -290,10 +288,6 @@ const BiharUlaDashboard = () => {
     () => (String(summaryFilters.approval) === '2' ? { ...summaryFilters, approval: '' } : summaryFilters),
     [summaryFilters]
   )
-  const personalFiltered = useMemo(
-    () => filterUlaDashboardRows(loadedSplit.current, currentSummaryFilters),
-    [loadedSplit, currentSummaryFilters]
-  )
   const visitScope = useMemo(
     () =>
       filterUlaDashboardRows(seesAllSites || reportScope === 'mine' ? rows : reportSource, {
@@ -303,14 +297,10 @@ const BiharUlaDashboard = () => {
       }),
     [seesAllSites, reportScope, rows, reportSource, currentSummaryFilters]
   )
-  const visitCounts = useMemo(() => countUlaVisitEvents(visitScope), [visitScope])
-  const adminRejected = useMemo(() => adminRejectedUlaSites(visitScope), [visitScope])
+  const simpleVisits = useMemo(() => summarizeSimpleUlaVisits(visitScope), [visitScope])
   const filtered = useMemo(
-    () =>
-      String(filters.approval) === '2'
-        ? filterUlaDashboardRows(adminRejected, { ...filters, approval: '' })
-        : filterUlaDashboardRows(sourceSplit.current, filters),
-    [sourceSplit, filters, adminRejected]
+    () => filterUlaDashboardRows(simpleVisits.sites, filters),
+    [simpleVisits, filters]
   )
   const dleReportSites = useMemo(
     () => filterUlaDashboardRows(uniqueUlaReportSites(reportSource), { ...filters, approval: '', visit: '' }),
@@ -326,7 +316,6 @@ const BiharUlaDashboard = () => {
       .map((row) => [row.label, row.completed, row.secondPending, row.rejected]),
     [dleReportSites]
   )
-  const summary = useMemo(() => summarizeUlaRows(personalFiltered), [personalFiltered])
   const countReport = report === 'district' || report === 'block' || report === 'panchayat' || report === 'surveyor'
   const table = useMemo(
     () => reportTableFor(report, countReport ? dleReportSites : filtered),
@@ -370,7 +359,8 @@ const BiharUlaDashboard = () => {
 
   const openVisitReport = (visitKey) => {
     if (!seesAllSites) setReportScope('mine')
-    setFilter('visit', visitKey)
+    setPage(1)
+    setFilters((prev) => ({ ...prev, visit: visitKey, approval: '' }))
     setReport('register')
   }
 
@@ -380,9 +370,9 @@ const BiharUlaDashboard = () => {
     setFilters((prev) => ({
       ...prev,
       approval: String(status),
-      visit: Number(status) === 2 ? '' : prev.visit,
+      visit: 'both_done',
     }))
-    setReport(Number(status) === 2 ? 'register' : 'approval')
+    setReport('register')
   }
 
   const exportDleReport = async (format) => {
@@ -476,14 +466,11 @@ const BiharUlaDashboard = () => {
     }
   }
 
-  const approvalSeries = [summary.pending, summary.approved]
+  const approvalSeries = [simpleVisits.pending, simpleVisits.approved, simpleVisits.rejected]
   const viewingAllReport = !seesAllSites && reportScope === 'all'
   const allReportReady = !viewingAllReport || (allRows != null && !allLoading)
   const reportFilterActive = !viewingAllReport
 
-  const completionPct = summary.total
-    ? Math.round(((summary.completeFirst + summary.completeSecond) / summary.total) * 100)
-    : 0
   const todayKey = istTodayKey()
   const formatWorkTime = (value) => {
     if (!value) return '—'
@@ -521,7 +508,7 @@ const BiharUlaDashboard = () => {
   const todayFirst = todayWork.filter((item) => item.kind === '1st visit')
   const todaySecond = todayWork.filter((item) => item.kind === '2nd visit')
   const visibleToday = todayKind ? todayWork.filter((item) => item.kind === todayKind) : todayWork
-  const latestRecent = latestSites(personalFiltered)
+  const latestRecent = latestSites(filtered)
   const latestRegister = latestSites(filtered)
   const todayBySurveyor = [...todayWork.reduce((map, item) => {
     const name = item.by || '—'
@@ -604,7 +591,7 @@ const BiharUlaDashboard = () => {
                       <div>
                         <h5>Site visits</h5>
                         <p>
-                          Each CA is one site. Total visits counts the 1st visit and a finished 2nd visit separately.
+                          One site per CA. Only 1st visit done means the 2nd visit is still pending. Both visits done means the 1st and 2nd visit are done, or both were finished on the 1st visit. Approved, rejected, and pending are counted after both visits are done.
                           {filters.surveyor ? ` Showing ${filters.surveyor}. A VLE's sites stay under that DLE.` : ''}
                         </p>
                       </div>
@@ -615,22 +602,14 @@ const BiharUlaDashboard = () => {
                   </div>
                   <div className="bihar-amc-section-body">
                     <div className="bihar-amc-stat-grid">
-                      <StatButton icon={FiLayers} title="Total visits" value={visitCounts.totalVisits} subtitle={`${visitCounts.firstVisits} first, ${visitCounts.secondVisits} second, ${visitCounts.repeatVisits} repeat after rejection on the same CA`} tone="primary" onClick={() => { setFilters((prev) => ({ ...prev, visit: '', approval: '' })); setReport('register'); setPage(1) }} />
-                      <StatButton icon={FiSun} title="1st visits" value={summary.firstVisits} subtitle="One per current site" tone="info" onClick={() => openVisitReport('')} />
-                      <StatButton icon={FiMapPin} title="2nd visits" value={summary.secondVisits} subtitle="Finished second visits" tone="success" active={reportFilterActive && filters.visit === 'complete_second'} onClick={() => openVisitReport('complete_second')} />
+                      <StatButton icon={FiLayers} title="Total site visits" value={simpleVisits.total} subtitle="One site per CA" tone="primary" active={reportFilterActive && !filters.visit && !filters.approval} onClick={() => { setFilters((prev) => ({ ...prev, visit: '', approval: '' })); setReport('register'); setPage(1) }} />
+                      <StatButton icon={FiSun} title="Only 1st visit done" value={simpleVisits.onlyFirst} subtitle="2nd visit is still pending" tone="warning" active={reportFilterActive && filters.visit === 'only_first'} onClick={() => openVisitReport('only_first')} />
+                      <StatButton icon={FiCheckCircle} title="Both visits done" value={simpleVisits.bothDone} subtitle="1st and 2nd visit done, or both finished on the 1st visit" tone="success" active={reportFilterActive && filters.visit === 'both_done' && !filters.approval} onClick={() => openVisitReport('both_done')} />
                     </div>
                     <div className="bihar-amc-stat-grid">
-                      <StatButton icon={FiCheckCircle} title="Complete sites" value={summary.completeFirst + summary.completeSecond} subtitle="1st and 2nd visit done, or both done on the 1st visit" tone="success" active={reportFilterActive && filters.visit === 'complete_site'} onClick={() => openVisitReport('complete_site')} />
-                      <StatButton icon={FiCheckCircle} title="1st visit complete" value={summary.firstComplete} subtitle={`${completionPct}% of sites`} tone="success" active={reportFilterActive && filters.visit === 'first_complete'} onClick={() => openVisitReport('first_complete')} />
-                      <StatButton icon={FiMapPin} title="2nd visit pending" value={summary.secondPending} subtitle="1st visit is complete" tone="warning" active={reportFilterActive && filters.visit === 'second_pending'} onClick={() => openVisitReport('second_pending')} />
-                      <StatButton icon={FiSun} title="Complete on 1st visit" value={summary.completeFirst} subtitle="Solar meter already captured" tone="info" active={reportFilterActive && filters.visit === 'complete_first'} onClick={() => openVisitReport('complete_first')} />
-                      <StatButton icon={FiCheckCircle} title="2nd visit complete" value={summary.completeSecond} subtitle="Both visits finished" tone="success" active={reportFilterActive && filters.visit === 'complete_second'} onClick={() => openVisitReport('complete_second')} />
-                    </div>
-                    <div className="bihar-amc-stat-grid">
-                      <StatButton icon={FiActivity} title="Pending" value={summary.pending} subtitle="Waiting for admin" tone="warning" active={reportFilterActive && filters.approval === '0'} onClick={() => openApprovalReport(0)} />
-                      <StatButton icon={FiCheckCircle} title="Approved" value={summary.approved} subtitle="Click to view sites" tone="success" active={reportFilterActive && filters.approval === '1'} onClick={() => openApprovalReport(1)} />
-                      <StatButton icon={FiXCircle} title="Rejected" value={adminRejected.length} subtitle="Rejected by admin" tone="danger" active={reportFilterActive && filters.approval === '2'} onClick={() => openApprovalReport(2)} />
-                      <StatButton icon={FiLayers} title="Sites" value={summary.total} subtitle={`${summary.districts} districts`} tone="primary" onClick={() => { setFilters(EMPTY_FILTERS); setReport('register'); setPage(1) }} />
+                      <StatButton icon={FiActivity} title="Pending" value={simpleVisits.pending} subtitle="Both visits done, waiting for admin" tone="warning" active={reportFilterActive && filters.approval === '0'} onClick={() => openApprovalReport(0)} />
+                      <StatButton icon={FiCheckCircle} title="Approved" value={simpleVisits.approved} subtitle="Both visits done" tone="success" active={reportFilterActive && filters.approval === '1'} onClick={() => openApprovalReport(1)} />
+                      <StatButton icon={FiXCircle} title="Rejected" value={simpleVisits.rejected} subtitle="Both visits done, rejected by admin" tone="danger" active={reportFilterActive && filters.approval === '2'} onClick={() => openApprovalReport(2)} />
                     </div>
 
                     <div className="bihar-amc-panel mb-3">
@@ -752,7 +731,7 @@ const BiharUlaDashboard = () => {
                             Open full table
                           </Link>
                         </div>
-                        <p className="fs-12 text-muted px-3 mb-0">Latest {latestRecent.length} of {personalFiltered.length} sites.</p>
+                        <p className="fs-12 text-muted px-3 mb-0">Latest {latestRecent.length} of {filtered.length} sites.</p>
                         <PagedTable items={latestRecent} resetKey={latestRecent.length}>
                           {(rows) => (
                         <div className="table-responsive">
@@ -804,16 +783,16 @@ const BiharUlaDashboard = () => {
                           <h6>Approval split</h6>
                         </div>
                         <div className="p-3">
-                          {summary.total === 0 ? (
-                            <div className="bihar-amc-empty">No ULA data to chart yet.</div>
+                          {simpleVisits.bothDone === 0 ? (
+                            <div className="bihar-amc-empty">No finished site visits yet.</div>
                           ) : (
                             <ReactApexChart
                               type="donut"
                               height={280}
                               series={approvalSeries}
                               options={{
-                                labels: ['Pending', 'Approved'],
-                                colors: ['#e49e3d', '#25b865'],
+                                labels: ['Pending', 'Approved', 'Rejected'],
+                                colors: ['#e49e3d', '#25b865', '#ea4d4d'],
                                 legend: { position: 'bottom', fontSize: '12px' },
                                 dataLabels: { enabled: true },
                                 plotOptions: { pie: { donut: { size: '72%' } } },
@@ -822,10 +801,10 @@ const BiharUlaDashboard = () => {
                           )}
                         </div>
                         <div className="bihar-amc-footer-stats">
-                          <div className="bihar-amc-footer-stat"><span>Pending</span><strong>{summary.pending}</strong></div>
-                          <div className="bihar-amc-footer-stat"><span>Approved</span><strong>{summary.approved}</strong></div>
-                          <div className="bihar-amc-footer-stat"><span>Rejected</span><strong>{adminRejected.length}</strong></div>
-                          <div className="bihar-amc-footer-stat"><span>Sites</span><strong>{summary.total}</strong></div>
+                          <div className="bihar-amc-footer-stat"><span>Pending</span><strong>{simpleVisits.pending}</strong></div>
+                          <div className="bihar-amc-footer-stat"><span>Approved</span><strong>{simpleVisits.approved}</strong></div>
+                          <div className="bihar-amc-footer-stat"><span>Rejected</span><strong>{simpleVisits.rejected}</strong></div>
+                          <div className="bihar-amc-footer-stat"><span>Both visits done</span><strong>{simpleVisits.bothDone}</strong></div>
                         </div>
                       </div>
                     </div>
