@@ -27,6 +27,7 @@ import {
   formatGpsDistance,
   updateUlaApproval,
 } from './ulaHelpers'
+import { ulaVisitCompleteNote } from './ulaDashboardReports'
 import { userIsAdmin } from '../../../utils/userRoles'
 import { UlaSitePaymentEditor } from './BiharUlaPayments'
 import {
@@ -340,6 +341,9 @@ const BiharUlaDetails = () => {
                   <FiArrowLeft size={14} /> Back to list
                 </button>
                 <div className="ula-detail-hero-title">CA {record.caNumber || record.id}</div>
+                {ulaVisitCompleteNote(record) ? (
+                  <div className="fs-12 text-success fw-semibold mt-1">{ulaVisitCompleteNote(record)}</div>
+                ) : null}
                 <div className="ula-detail-hero-sub">
                   {record.caName}
                   {fullLocation ? ` · ${fullLocation}` : ''}

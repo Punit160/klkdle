@@ -47,6 +47,8 @@ import {
   istTodayKey,
   adminRejectedUlaSites,
   countUlaVisitEvents,
+  ulaRepeatVisitCount,
+  ulaVisitCompleteNote,
   splitUlaCurrentAndRejected,
   tableToCsv,
   tableToExcelHtml,
@@ -613,11 +615,12 @@ const BiharUlaDashboard = () => {
                   </div>
                   <div className="bihar-amc-section-body">
                     <div className="bihar-amc-stat-grid">
-                      <StatButton icon={FiLayers} title="Total visits" value={visitCounts.totalVisits} subtitle={`${visitCounts.firstVisits} first, ${visitCounts.secondVisits} second, including a repeat visit`} tone="primary" onClick={() => { setFilters((prev) => ({ ...prev, visit: '', approval: '' })); setReport('register'); setPage(1) }} />
+                      <StatButton icon={FiLayers} title="Total visits" value={visitCounts.totalVisits} subtitle={`${visitCounts.firstVisits} first, ${visitCounts.secondVisits} second, ${visitCounts.repeatVisits} repeat after rejection on the same CA`} tone="primary" onClick={() => { setFilters((prev) => ({ ...prev, visit: '', approval: '' })); setReport('register'); setPage(1) }} />
                       <StatButton icon={FiSun} title="1st visits" value={summary.firstVisits} subtitle="One per current site" tone="info" onClick={() => openVisitReport('')} />
                       <StatButton icon={FiMapPin} title="2nd visits" value={summary.secondVisits} subtitle="Finished second visits" tone="success" active={reportFilterActive && filters.visit === 'complete_second'} onClick={() => openVisitReport('complete_second')} />
                     </div>
                     <div className="bihar-amc-stat-grid">
+                      <StatButton icon={FiCheckCircle} title="Complete sites" value={summary.completeFirst + summary.completeSecond} subtitle="1st and 2nd visit done, or both done on the 1st visit" tone="success" active={reportFilterActive && filters.visit === 'complete_site'} onClick={() => openVisitReport('complete_site')} />
                       <StatButton icon={FiCheckCircle} title="1st visit complete" value={summary.firstComplete} subtitle={`${completionPct}% of sites`} tone="success" active={reportFilterActive && filters.visit === 'first_complete'} onClick={() => openVisitReport('first_complete')} />
                       <StatButton icon={FiMapPin} title="2nd visit pending" value={summary.secondPending} subtitle="1st visit is complete" tone="warning" active={reportFilterActive && filters.visit === 'second_pending'} onClick={() => openVisitReport('second_pending')} />
                       <StatButton icon={FiSun} title="Complete on 1st visit" value={summary.completeFirst} subtitle="Solar meter already captured" tone="info" active={reportFilterActive && filters.visit === 'complete_first'} onClick={() => openVisitReport('complete_first')} />
@@ -774,6 +777,12 @@ const BiharUlaDashboard = () => {
                                     <td>
                                       <div className="fw-semibold">{row.caNumber || '—'}</div>
                                       <div className="fs-11 text-muted">{row.caName || '—'}</div>
+                                      {ulaRepeatVisitCount(row) > 0 ? (
+                                        <div className="fs-11 text-warning">Repeat visit {ulaRepeatVisitCount(row)} — rejected, then visited again</div>
+                                      ) : null}
+                                      {ulaVisitCompleteNote(row) ? (
+                                        <div className="fs-11 text-success">{ulaVisitCompleteNote(row)}</div>
+                                      ) : null}
                                     </td>
                                     <td className="fs-12 text-muted">{[row.district, row.block, row.panchayat].filter(Boolean).join(' / ') || '—'}</td>
                                     <td>
@@ -1094,6 +1103,12 @@ const BiharUlaDashboard = () => {
                                     <td>
                                       <div className="fw-semibold">{row.caNumber || '—'}</div>
                                       <div className="fs-11 text-muted">{row.caName || '—'}</div>
+                                      {ulaRepeatVisitCount(row) > 0 ? (
+                                        <div className="fs-11 text-warning">Repeat visit {ulaRepeatVisitCount(row)} — rejected, then visited again</div>
+                                      ) : null}
+                                      {ulaVisitCompleteNote(row) ? (
+                                        <div className="fs-11 text-success">{ulaVisitCompleteNote(row)}</div>
+                                      ) : null}
                                     </td>
                                     <td className="fs-12 text-muted">
                                       {[row.village, row.panchayat, row.block, row.district].filter(Boolean).join(' / ') || '—'}

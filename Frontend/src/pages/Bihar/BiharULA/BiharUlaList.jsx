@@ -38,7 +38,7 @@ import {
   ulaVisitsReadyForApproval,
 } from './ulaHelpers'
 import { userIsAdmin } from '../../../utils/userRoles'
-import { adminRejectedUlaSites, countUlaVisitEvents, splitUlaCurrentAndRejected } from './ulaDashboardReports'
+import { adminRejectedUlaSites, countUlaVisitEvents, splitUlaCurrentAndRejected, ulaRepeatVisitCount, ulaVisitCompleteNote } from './ulaDashboardReports'
 import {
   AMC_DOC_APPROVAL,
   getAmcApprovalBadgeClass,
@@ -204,6 +204,7 @@ const BiharUlaList = () => {
       totalVisits: visitCounts.totalVisits,
       visitFirst: visitCounts.firstVisits,
       visitSecond: visitCounts.secondVisits,
+      visitRepeat: visitCounts.repeatVisits,
       approved,
       rejected: adminRejected.length,
     }
@@ -235,7 +236,7 @@ const BiharUlaList = () => {
         return false
       }
       if (visitFilter === 'second_pending' && !r.secondVisitPending) return false
-      if (visitFilter === 'complete' && !r.visitsReady) return false
+      if ((visitFilter === 'complete' || visitFilter === 'complete_site') && !ulaVisitCompleteNote(r)) return false
       if (visitFilter === 'first_complete' && !r.firstVisitComplete) return false
       if (visitFilter === 'complete_first' && !(r.visitsReady && !r.secondVisitComplete)) return false
       if (visitFilter === 'complete_second' && !r.secondVisitComplete) return false
@@ -429,8 +430,8 @@ const BiharUlaList = () => {
   }
 
   const visitPillLabel = (row) => {
-    if (row.visitsReady && row.secondVisitComplete) return '2nd visit done'
-    if (row.visitsReady) return 'Complete'
+    const complete = ulaVisitCompleteNote(row)
+    if (complete) return 'Complete site'
     if (row.secondVisitPending) return '2nd visit pending'
     if (row.firstVisitComplete) return '1st visit done'
     return 'Draft'
@@ -484,7 +485,7 @@ const BiharUlaList = () => {
                   >
                     <div className="ula-stat-value">{stats.totalVisits}</div>
                     <div className="ula-stat-label">Total visits</div>
-                    <div className="fs-11 text-muted">{stats.visitFirst} first, {stats.visitSecond} second. A repeat visit is included here.</div>
+                    <div className="fs-11 text-muted">{stats.visitFirst} first, {stats.visitSecond} second, {stats.visitRepeat} repeat after rejection on the same CA</div>
                   </button>
                   <button
                     type="button"
@@ -504,6 +505,18 @@ const BiharUlaList = () => {
                   >
                     <div className="ula-stat-value text-success">{stats.secondVisits}</div>
                     <div className="ula-stat-label">2nd visits</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'complete_site' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setApprovalFilter('')
+                      setVisitFilter('complete_site')
+                    }}
+                  >
+                    <div className="ula-stat-value text-success">{stats.completeFirst + stats.completeSecond}</div>
+                    <div className="ula-stat-label">Complete sites</div>
+                    <div className="fs-11 text-muted">1st and 2nd visit done, or both done on the 1st visit</div>
                   </button>
                   <button
                     type="button"
@@ -612,7 +625,7 @@ const BiharUlaList = () => {
                       <option value="second_pending">2nd visit pending</option>
                       <option value="complete_first">Complete on 1st visit</option>
                       <option value="complete_second">2nd visit complete</option>
-                      <option value="complete">Visits complete</option>
+                      <option value="complete_site">Complete sites</option>
                     </select>
                     {isAdmin ? (
                       <select
@@ -759,6 +772,12 @@ const BiharUlaList = () => {
                               <td className="ula-ca-cell">
                                 <div className="ula-ca-no">{row.caNumber || '—'}</div>
                                 <div className="ula-ca-name">{row.caName || '—'}</div>
+                                {ulaRepeatVisitCount(row) > 0 ? (
+                                  <div className="fs-11 text-warning">Repeat visit {ulaRepeatVisitCount(row)} — rejected, then visited again</div>
+                                ) : null}
+                                {ulaVisitCompleteNote(row) ? (
+                                  <div className="fs-11 text-success">{ulaVisitCompleteNote(row)}</div>
+                                ) : null}
                               </td>
                               <td className="ula-location-cell">
                                 <div className="ula-village">{row.village || row.panchayat || '—'}</div>

@@ -17,6 +17,7 @@ export const ULA_VISIT_OPTIONS = [
   { value: '', label: 'All visit statuses' },
   { value: 'first_complete', label: '1st visit complete' },
   { value: 'second_pending', label: '2nd visit pending' },
+  { value: 'complete_site', label: 'Complete sites' },
   { value: 'complete_first', label: 'Complete on 1st visit' },
   { value: 'complete_second', label: '2nd visit complete' },
 ]
@@ -187,7 +188,8 @@ export const filterUlaDashboardRows = (rows, filters) => {
       return false
     }
     if (filters.visit === 'first_complete' && row.visitKey === 'incomplete') return false
-    else if (filters.visit && filters.visit !== 'first_complete' && row.visitKey !== filters.visit) return false
+    else if (filters.visit === 'complete_site' && !ulaVisitCompleteNote(row)) return false
+    else if (filters.visit && filters.visit !== 'first_complete' && filters.visit !== 'complete_site' && row.visitKey !== filters.visit) return false
     if (filters.surveyor) {
       const dle = String(row.dleName || '').trim() || 'Not assigned'
       if (dle !== filters.surveyor) return false
@@ -217,7 +219,23 @@ export const filterUlaDashboardRows = (rows, filters) => {
   })
 }
 
-/** Every saved visit. A repeat survey of the same CA counts here and nowhere else. */
+/** How many times this CA was rejected and then visited again. */
+export const ulaRepeatVisitCount = (row) => Number(row?.timesRejected) || 0
+
+/** A finished site: 1st and 2nd visit are both done, or both were finished on the 1st visit. */
+export const ulaVisitCompleteNote = (row) => {
+  if (!row) return ''
+  const secondDone = row.visitKey === 'complete_second' || row.secondVisitComplete === true
+  const firstDone =
+    row.visitKey === 'complete_first' ||
+    (row.visitsReady === true && !secondDone) ||
+    (row.solarMeterOnFirst === true && row.firstVisitComplete === true && !row.secondVisitPending && !secondDone)
+  if (secondDone) return 'Complete site — 1st and 2nd visit done'
+  if (firstDone) return 'Complete site — both visits done on 1st visit'
+  return ''
+}
+
+/** Every saved visit. A repeat visit is the same CA visited again after admin rejected it, and that extra visit is counted only here. */
 export const countUlaVisitEvents = (rows) => {
   let firstVisits = 0
   let secondVisits = 0
@@ -231,7 +249,11 @@ export const countUlaVisitEvents = (rows) => {
       Boolean(row?.secondVisitAt)
     if (secondDone) secondVisits += 1
   })
-  return { firstVisits, secondVisits, totalVisits: firstVisits + secondVisits }
+  const repeatVisits = splitUlaCurrentAndRejected(rows).current.reduce(
+    (sum, row) => sum + ulaRepeatVisitCount(row),
+    0
+  )
+  return { firstVisits, secondVisits, repeatVisits, totalVisits: firstVisits + secondVisits }
 }
 
 /** One site per CA that an admin rejected and that has no newer survey. */
