@@ -16,6 +16,7 @@ export const ULA_REPORT_TABS = [
 export const ULA_VISIT_OPTIONS = [
   { value: '', label: 'All visit statuses' },
   { value: 'incomplete', label: '1st visit incomplete' },
+  { value: 'first_complete', label: '1st visit complete' },
   { value: 'second_pending', label: '2nd visit pending' },
   { value: 'complete_first', label: 'Complete on 1st visit' },
   { value: 'complete_second', label: '2nd visit complete' },
@@ -83,8 +84,8 @@ export const expandUlaWorkRows = (rows) => {
 }
 
 export const classifyUlaVisit = (row) => {
-  const solarFirst = ulaSolarMeterOnFirstVisit(row)
-  const inverterDone = ulaInverterCaptured(row)
+  const solarFirst = row?.solarMeterOnFirst != null ? Boolean(row.solarMeterOnFirst) : ulaSolarMeterOnFirstVisit(row)
+  const inverterDone = row?.inverterCaptured != null ? Boolean(row.inverterCaptured) : ulaInverterCaptured(row)
   const firstDone = Boolean(
     row?.firstVisitComplete ?? row?.first_visit_complete ?? row?.panel_one_img ?? row?.system_img
   )
@@ -187,14 +188,11 @@ export const filterUlaDashboardRows = (rows, filters) => {
     if (filters.approval !== '' && filters.approval != null && Number(row.approvalStatus) !== Number(filters.approval)) {
       return false
     }
-    if (filters.visit && row.visitKey !== filters.visit) return false
-    if (
-      filters.surveyor &&
-      row.dleName !== filters.surveyor &&
-      row.firstBy !== filters.surveyor &&
-      row.secondBy !== filters.surveyor
-    ) {
-      return false
+    if (filters.visit === 'first_complete' && row.visitKey === 'incomplete') return false
+    else if (filters.visit && filters.visit !== 'first_complete' && row.visitKey !== filters.visit) return false
+    if (filters.surveyor) {
+      const dle = String(row.dleName || '').trim() || 'Not assigned'
+      if (dle !== filters.surveyor) return false
     }
     if (filters.from && (!row.surveyDay || row.surveyDay < filters.from)) return false
     if (filters.to && (!row.surveyDay || row.surveyDay > filters.to)) return false
@@ -225,6 +223,10 @@ export const summarizeUlaRows = (rows) => {
   const summary = blankBucket('All sites')
   rows.forEach((row) => addRowToBucket(summary, row))
   summary.withGps = rows.filter((row) => row.latitude && row.longitude).length
+  summary.firstVisits = summary.total
+  summary.secondVisits = summary.completeSecond
+  summary.totalVisits = summary.firstVisits + summary.secondVisits
+  summary.firstComplete = summary.secondPending + summary.completeFirst + summary.completeSecond
   summary.districts = new Set(rows.map((row) => row.district).filter(Boolean)).size
   summary.surveyors = new Set(
     rows.flatMap((row) => [row.firstBy, row.secondBy].filter((name) => name && name !== '—'))

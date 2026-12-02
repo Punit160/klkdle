@@ -67,6 +67,7 @@ const BiharUlaList = () => {
   const [approvalFilter, setApprovalFilter] = useState('pending')
   const [visitFilter, setVisitFilter] = useState('')
   const [districtFilter, setDistrictFilter] = useState('')
+  const [dleFilter, setDleFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [zipDownloadingId, setZipDownloadingId] = useState(null)
   const [actionId, setActionId] = useState(null)
@@ -112,6 +113,7 @@ const BiharUlaList = () => {
               solarMeterOnFirst: ulaSolarMeterOnFirstVisit(row),
               secondVisitComplete: Boolean(row.second_visit_complete),
               firstVisitComplete: Boolean(row.first_visit_complete),
+              dleName: String(row.dle_name || '').trim(),
               visitType: ulaVisitsReadyForApproval(row)
                 ? 'Complete'
                 : row.first_visit_complete
@@ -156,19 +158,55 @@ const BiharUlaList = () => {
     [records]
   )
 
+  const dleOptions = useMemo(() => {
+    const counts = new Map()
+    currentRecords.forEach((row) => {
+      const name = row.dleName || 'Not assigned'
+      counts.set(name, (counts.get(name) || 0) + 1)
+    })
+    return [...counts.entries()]
+      .map(([name, sites]) => ({ name, sites }))
+      .sort((a, b) => b.sites - a.sites || a.name.localeCompare(b.name))
+  }, [currentRecords])
+
+  const dleScoped = useMemo(
+    () => (dleFilter ? currentRecords.filter((row) => (row.dleName || 'Not assigned') === dleFilter) : currentRecords),
+    [currentRecords, dleFilter]
+  )
+  const dleRejected = useMemo(
+    () => (dleFilter ? rejectedRecords.filter((row) => (row.dleName || 'Not assigned') === dleFilter) : rejectedRecords),
+    [rejectedRecords, dleFilter]
+  )
+
   const stats = useMemo(() => {
-    const total = currentRecords.length
-    const pendingApproval = currentRecords.filter(
+    const total = dleScoped.length
+    const pendingApproval = dleScoped.filter(
       (r) =>
         r.approvalStatus !== AMC_DOC_APPROVAL.APPROVED &&
         r.approvalStatus !== AMC_DOC_APPROVAL.REJECTED
     ).length
-    const secondComplete = currentRecords.filter((r) => r.visitsReady).length
-    const pendingSecond = currentRecords.filter((r) => r.secondVisitPending).length
-    const approved = currentRecords.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.APPROVED).length
-    const rejected = rejectedRecords.length
-    return { total, pendingApproval, secondComplete, pendingSecond, approved, rejected }
-  }, [currentRecords, rejectedRecords])
+    const incomplete = dleScoped.filter((r) => !r.firstVisitComplete).length
+    const firstComplete = dleScoped.filter((r) => r.firstVisitComplete).length
+    const pendingSecond = dleScoped.filter((r) => r.secondVisitPending).length
+    const completeFirst = dleScoped.filter((r) => r.visitsReady && !r.secondVisitComplete).length
+    const completeSecond = dleScoped.filter((r) => r.secondVisitComplete).length
+    const approved = dleScoped.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.APPROVED).length
+    const rejected = dleRejected.length
+    return {
+      total,
+      pendingApproval,
+      incomplete,
+      firstComplete,
+      pendingSecond,
+      completeFirst,
+      completeSecond,
+      firstVisits: total,
+      secondVisits: completeSecond,
+      totalVisits: total + completeSecond,
+      approved,
+      rejected,
+    }
+  }, [dleScoped, dleRejected])
 
   const districtOptions = useMemo(
     () =>
@@ -180,7 +218,7 @@ const BiharUlaList = () => {
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return currentRecords.filter((r) => {
+    return dleScoped.filter((r) => {
       if (
         approvalFilter === 'pending' &&
         (r.approvalStatus === AMC_DOC_APPROVAL.APPROVED ||
@@ -194,6 +232,9 @@ const BiharUlaList = () => {
       if (visitFilter === 'second_pending' && !r.secondVisitPending) return false
       if (visitFilter === 'complete' && !r.visitsReady) return false
       if (visitFilter === 'draft' && r.firstVisitComplete) return false
+      if (visitFilter === 'first_complete' && !r.firstVisitComplete) return false
+      if (visitFilter === 'complete_first' && !(r.visitsReady && !r.secondVisitComplete)) return false
+      if (visitFilter === 'complete_second' && !r.secondVisitComplete) return false
       if (districtFilter && String(r.district || '').trim() !== districtFilter) return false
       if (!q) return true
       const hay = [
@@ -211,16 +252,17 @@ const BiharUlaList = () => {
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [currentRecords, search, approvalFilter, visitFilter, districtFilter])
+  }, [dleScoped, search, approvalFilter, visitFilter, districtFilter])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [search, approvalFilter, visitFilter, districtFilter])
+  }, [search, approvalFilter, visitFilter, districtFilter, dleFilter])
 
   const resetFilters = () => {
     setApprovalFilter('pending')
     setVisitFilter('')
     setDistrictFilter('')
+    setDleFilter('')
     setSearch('')
   }
 
@@ -432,6 +474,77 @@ const BiharUlaList = () => {
                 <div className="ula-stat-grid">
                   <button
                     type="button"
+                    className={`ula-stat-card${approvalFilter === '' && !visitFilter ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setApprovalFilter('')
+                      setVisitFilter('')
+                    }}
+                  >
+                    <div className="ula-stat-value">{stats.totalVisits}</div>
+                    <div className="ula-stat-label">Total visits</div>
+                    <div className="fs-11 text-muted">{stats.firstVisits} first, {stats.secondVisits} second</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === '' && approvalFilter === '' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setApprovalFilter('')
+                      setVisitFilter('')
+                    }}
+                  >
+                    <div className="ula-stat-value">{stats.firstVisits}</div>
+                    <div className="ula-stat-label">1st visits</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'complete_second' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('complete_second')}
+                  >
+                    <div className="ula-stat-value text-success">{stats.secondVisits}</div>
+                    <div className="ula-stat-label">2nd visits</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'draft' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('draft')}
+                  >
+                    <div className="ula-stat-value text-danger">{stats.incomplete}</div>
+                    <div className="ula-stat-label">1st visit incomplete</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'first_complete' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('first_complete')}
+                  >
+                    <div className="ula-stat-value text-success">{stats.firstComplete}</div>
+                    <div className="ula-stat-label">1st visit complete</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'second_pending' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('second_pending')}
+                  >
+                    <div className="ula-stat-value text-primary">{stats.pendingSecond}</div>
+                    <div className="ula-stat-label">2nd visit pending</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'complete_first' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('complete_first')}
+                  >
+                    <div className="ula-stat-value">{stats.completeFirst}</div>
+                    <div className="ula-stat-label">Complete on 1st visit</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ula-stat-card${visitFilter === 'complete_second' ? ' is-active' : ''}`}
+                    onClick={() => setVisitFilter('complete_second')}
+                  >
+                    <div className="ula-stat-value text-success">{stats.completeSecond}</div>
+                    <div className="ula-stat-label">2nd visit complete</div>
+                  </button>
+                  <button
+                    type="button"
                     className={`ula-stat-card${approvalFilter === 'pending' && !visitFilter ? ' is-active' : ''}`}
                     onClick={() => {
                       setApprovalFilter('pending')
@@ -439,53 +552,36 @@ const BiharUlaList = () => {
                     }}
                   >
                     <div className="ula-stat-value text-warning">{stats.pendingApproval}</div>
-                    <div className="ula-stat-label">Pending approval</div>
+                    <div className="ula-stat-label">Pending</div>
                   </button>
                   <button
                     type="button"
                     className={`ula-stat-card${approvalFilter === 'approved' ? ' is-active' : ''}`}
-                    onClick={() => setApprovalFilter('approved')}
+                    onClick={() => {
+                      setApprovalFilter('approved')
+                      setVisitFilter('')
+                    }}
                   >
                     <div className="ula-stat-value text-success">{stats.approved}</div>
                     <div className="ula-stat-label">Approved</div>
                   </button>
-                  <div
-                    className="ula-stat-card"
-                  >
+                  <div className="ula-stat-card">
                     <div className="ula-stat-value text-danger">{stats.rejected}</div>
-                    <div className="ula-stat-label">Times rejected</div>
+                    <div className="ula-stat-label">Rejected</div>
+                    <div className="fs-11 text-muted">Times a site was rejected</div>
                   </div>
                   <button
                     type="button"
-                    className={`ula-stat-card${approvalFilter === '' && !visitFilter && !districtFilter ? ' is-active' : ''}`}
+                    className={`ula-stat-card${approvalFilter === '' && !visitFilter && !districtFilter && !dleFilter ? ' is-active' : ''}`}
                     onClick={() => {
                       setApprovalFilter('')
                       setVisitFilter('')
                       setDistrictFilter('')
+                      setDleFilter('')
                     }}
                   >
                     <div className="ula-stat-value">{stats.total}</div>
-                    <div className="ula-stat-label">Current sites</div>
-                  </button>
-                  <button
-                    type="button"
-                    className={`ula-stat-card${visitFilter === 'second_pending' ? ' is-active' : ''}`}
-                    onClick={() =>
-                      setVisitFilter((prev) => (prev === 'second_pending' ? '' : 'second_pending'))
-                    }
-                  >
-                    <div className="ula-stat-value text-primary">{stats.pendingSecond}</div>
-                    <div className="ula-stat-label">2nd visit pending</div>
-                  </button>
-                  <button
-                    type="button"
-                    className={`ula-stat-card${visitFilter === 'complete' ? ' is-active' : ''}`}
-                    onClick={() =>
-                      setVisitFilter((prev) => (prev === 'complete' ? '' : 'complete'))
-                    }
-                  >
-                    <div className="ula-stat-value text-success">{stats.secondComplete}</div>
-                    <div className="ula-stat-label">Visits complete</div>
+                    <div className="ula-stat-label">Sites</div>
                   </button>
                 </div>
 
@@ -511,9 +607,27 @@ const BiharUlaList = () => {
                     >
                       <option value="">All visits</option>
                       <option value="draft">1st visit incomplete</option>
+                      <option value="first_complete">1st visit complete</option>
                       <option value="second_pending">2nd visit pending</option>
+                      <option value="complete_first">Complete on 1st visit</option>
+                      <option value="complete_second">2nd visit complete</option>
                       <option value="complete">Visits complete</option>
                     </select>
+                    {isAdmin ? (
+                      <select
+                        value={dleFilter}
+                        onChange={(event) => setDleFilter(event.target.value)}
+                        aria-label="DLE"
+                        title="A VLE's sites are counted under their DLE"
+                      >
+                        <option value="">All DLEs</option>
+                        {dleOptions.map((item) => (
+                          <option key={item.name} value={item.name}>
+                            {item.name} — {item.sites} site{item.sites === 1 ? '' : 's'}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                     <select
                       value={districtFilter}
                       onChange={(event) => setDistrictFilter(event.target.value)}

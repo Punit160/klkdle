@@ -497,6 +497,67 @@ const serializeSurvey = (req, row, nameMap = new Map()) => {
   };
 };
 
+const ULA_REPORT_PHOTO_FIELDS = [
+  "panel_one_img",
+  "panel_two_img",
+  "inverter_img",
+  "smart_meter_img",
+  "acdb_img",
+  "system_img",
+  "solar_meter_img",
+  "solar_meter_img2",
+  "system_img2",
+  "sim_img",
+  "consent_form",
+];
+
+/** Dashboard payload: visit and approval fields only. Photo files stay on the site view and the data table. */
+const serializeSurveyForReport = (row, nameMap = new Map()) => {
+  if (!row) return null;
+  const photoCount = ULA_REPORT_PHOTO_FIELDS.filter((field) => String(row[field] || "").trim()).length;
+  return {
+    id: row.id?.toString?.() ?? String(row.id),
+    ca_no: row.ca_no,
+    ca_name: row.ca_name,
+    beneficiary_name: row.beneficiary_name,
+    beneficiary_contact: row.beneficiary_contact,
+    district: row.district,
+    block: row.block,
+    panchayat: row.panchayat,
+    village: row.village,
+    survey_date: row.survey_date,
+    created_at: row.created_at,
+    second_visit_at: resolveSecondVisitAt(row),
+    user_id: row.user_id,
+    user_name: nameFromMap(nameMap, row.user_id),
+    user_id2: row.user_id2,
+    user_name2: nameFromMap(nameMap, row.user_id2),
+    panel_one_no: row.panel_one_no,
+    panel_two_no: row.panel_two_no,
+    inverter_no: row.inverter_no,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    photo_count: photoCount,
+    inverter_captured: Boolean(String(row.inverter_no || "").trim() && String(row.inverter_img || "").trim()),
+    first_visit_complete: firstVisitSaved(row),
+    second_visit_complete: secondVisitIsComplete(row),
+    solar_meter_on_first_visit: solarMeterCapturedOnFirstVisit(row),
+    complete_visit: completeVisitFlag(row),
+    visits_complete: siteVisitsAreComplete(row),
+    ...serializeAmcApprovalFields(row),
+  };
+};
+
+const enrichSurveysForReport = async (req, rows) => {
+  await attachApprovalFields(rows);
+  const nameMap = await loadUserDisplayNames(collectSurveyUserIds(rows));
+  const serializedList = rows.map((row) =>
+    applyUserNamesToSerialized(serializeSurveyForReport(row, nameMap), row, nameMap)
+  );
+  await attachDleNames(serializedList, rows);
+  return serializedList;
+};
+
 const parseSurveyDate = (value) => {
   if (!value) return new Date();
   const d = new Date(value);
@@ -1784,15 +1845,13 @@ export const getBiharUlaReport = async (req, res) => {
       where,
       orderBy: [{ created_at: "desc" }, { id: "desc" }],
     });
-    const data = await enrichSurveysWithUserNames(req, rows);
-    const summaryCompanyId = portalCompanyId || (adminView ? "" : fieldCompanyId);
-    const districts = await findUlaDistrictSummary(summaryCompanyId);
+    const data = await enrichSurveysForReport(req, rows);
     return res.json({
       success: true,
       meta: {
         scope,
         total: data.length,
-        districts,
+        districts: [],
       },
       data,
     });
