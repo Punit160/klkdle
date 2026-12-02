@@ -456,7 +456,10 @@ export const listBiharUlaInspections = async (req, res) => {
     return res.json({
       success: true,
       meta: { scope: scope.scope, total: rows.length },
-      data: rows.map((row) => listPayload(row, names)),
+      data: rows.map((row) => ({
+        ...listPayload(row, names),
+        answers: publicAnswers(req, row.answers),
+      })),
     });
   } catch (error) {
     console.error("BIHAR ULA INSPECTION LIST ERROR:", error);

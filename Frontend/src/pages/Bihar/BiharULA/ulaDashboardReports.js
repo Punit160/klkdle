@@ -6,7 +6,7 @@ export const ULA_REPORT_TABS = [
   { id: 'district', label: 'District' },
   { id: 'block', label: 'Block' },
   { id: 'panchayat', label: 'Panchayat' },
-  { id: 'surveyor', label: 'Surveyor' },
+  { id: 'surveyor', label: 'DLE' },
   { id: 'daily', label: 'Daily' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'approval', label: 'Approval' },
@@ -30,7 +30,7 @@ const GROUP_HEADERS = [
   '2nd visit complete',
   'Pending approval',
   'Approved',
-  'Rejected',
+  'Times rejected',
 ]
 
 export const surveyDayKey = (value) => {
@@ -75,6 +75,7 @@ export const expandUlaWorkRows = (rows) => {
         surveyDay: row.secondWorkDay,
         visitKey: 'complete_second',
         visitLabel: '2nd visit',
+        timesRejected: 0,
       })
     }
   })
@@ -119,8 +120,8 @@ const addRowToBucket = (bucket, row) => {
 
   const status = Number(row.approvalStatus ?? 0)
   if (status === 1) bucket.approved += 1
-  else if (status === 2) bucket.rejected += 1
-  else bucket.pending += 1
+  else if (status !== 2) bucket.pending += 1
+  bucket.rejected += Number(row.timesRejected) || 0
 }
 
 export const groupUlaRows = (rows, labelOf) => {
@@ -144,6 +145,8 @@ export const buildSurveyorReport = (rows) => {
         firstVisits: 0,
         secondVisits: 0,
         sites: new Set(),
+        counted: new Set(),
+        timesRejected: 0,
       })
     }
     return map.get(key)
@@ -153,6 +156,10 @@ export const buildSurveyorReport = (rows) => {
     const first = touch(row.firstBy)
     first.firstVisits += 1
     first.sites.add(row.id)
+    if (!first.counted.has(row.id)) {
+      first.counted.add(row.id)
+      first.timesRejected += Number(row.timesRejected) || 0
+    }
     if (row.secondBy && row.secondBy !== '—') {
       const second = touch(row.secondBy)
       second.secondVisits += 1
@@ -166,6 +173,7 @@ export const buildSurveyorReport = (rows) => {
       firstVisits: row.firstVisits,
       secondVisits: row.secondVisits,
       sites: row.sites.size,
+      timesRejected: row.timesRejected,
     }))
     .sort((a, b) => b.sites - a.sites || a.label.localeCompare(b.label))
 }
@@ -180,7 +188,12 @@ export const filterUlaDashboardRows = (rows, filters) => {
       return false
     }
     if (filters.visit && row.visitKey !== filters.visit) return false
-    if (filters.surveyor && row.firstBy !== filters.surveyor && row.secondBy !== filters.surveyor) {
+    if (
+      filters.surveyor &&
+      row.dleName !== filters.surveyor &&
+      row.firstBy !== filters.surveyor &&
+      row.secondBy !== filters.surveyor
+    ) {
       return false
     }
     if (filters.from && (!row.surveyDay || row.surveyDay < filters.from)) return false
@@ -231,50 +244,177 @@ const bucketCells = (row) => [
   row.rejected,
 ]
 
+export const ulaCaKey = (row) => String(row?.caNumber || row?.ca_no || '').trim().toLowerCase()
+
+export const isUlaRejectedRow = (row) => Number(row?.approvalStatus ?? row?.approval_status ?? 0) === 2
+
+/** Latest non-rejected survey for each CA, and every rejected survey on its own. */
+export const splitUlaCurrentAndRejected = (rows) => {
+  const rejected = []
+  const currentByCa = new Map()
+  const currentWithoutCa = []
+  rows.forEach((row) => {
+    if (isUlaRejectedRow(row)) {
+      rejected.push(row)
+      return
+    }
+    const key = ulaCaKey(row)
+    if (!key) {
+      currentWithoutCa.push(row)
+      return
+    }
+    const previous = currentByCa.get(key)
+    if (!previous || Number(row.id) > Number(previous.id)) currentByCa.set(key, row)
+  })
+  const rejectionCounts = new Map()
+  rejected.forEach((row) => {
+    const key = ulaCaKey(row)
+    if (!key) return
+    rejectionCounts.set(key, (rejectionCounts.get(key) || 0) + 1)
+  })
+  const current = [...currentByCa.values(), ...currentWithoutCa]
+    .map((row) => ({
+      ...row,
+      timesRejected: rejectionCounts.get(ulaCaKey(row)) || 0,
+    }))
+    .sort((a, b) => Number(b.id) - Number(a.id))
+  return {
+    current,
+    rejected,
+  }
+}
+
+const ulaOutcome = (row) => {
+  if (row?.outcome) return row.outcome
+  if (isUlaRejectedRow(row)) return 'rejected'
+  if (row?.visitKey === 'complete_first' || row?.visitKey === 'complete_second') return 'completed'
+  if (row?.visitKey === 'second_pending') return 'second_pending'
+  return 'other'
+}
+
+/** One row per CA. A replaced rejection stays with the current survey. */
+export const uniqueUlaReportSites = (rows) => {
+  const split = splitUlaCurrentAndRejected(rows)
+  const currentKeys = new Set(split.current.map((row) => ulaCaKey(row)).filter(Boolean))
+  const sites = split.current.map((row) => ({ ...row, outcome: ulaOutcome(row) }))
+  const seenRejected = new Set()
+  ;[...split.rejected]
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .forEach((row) => {
+      const key = ulaCaKey(row)
+      if (key && currentKeys.has(key)) return
+      const seenKey = key || `id:${row.id}`
+      if (seenRejected.has(seenKey)) return
+      seenRejected.add(seenKey)
+      sites.push({ ...row, outcome: 'rejected' })
+    })
+  return sites
+}
+
+export const summarizeUlaOutcomes = (sites) =>
+  sites.reduce(
+    (summary, row) => {
+      const outcome = ulaOutcome(row)
+      if (outcome === 'completed') summary.completed += 1
+      else if (outcome === 'second_pending') summary.secondPending += 1
+      else if (outcome === 'rejected') summary.rejected += 1
+      return summary
+    },
+    { completed: 0, secondPending: 0, rejected: 0 }
+  )
+
+const blankOutcome = (label) => ({
+  label,
+  completed: 0,
+  secondPending: 0,
+  rejected: 0,
+})
+
+const addOutcome = (bucket, row) => {
+  const outcome = ulaOutcome(row)
+  if (outcome === 'completed') bucket.completed += 1
+  else if (outcome === 'second_pending') bucket.secondPending += 1
+  else if (outcome === 'rejected') bucket.rejected += 1
+}
+
+export const groupUlaOutcomes = (sites, labelOf) => {
+  const map = new Map()
+  sites.forEach((row) => {
+    if (!['completed', 'second_pending', 'rejected'].includes(ulaOutcome(row))) return
+    const label = String(labelOf(row) || '').trim() || 'Not set'
+    if (!map.has(label)) map.set(label, blankOutcome(label))
+    addOutcome(map.get(label), row)
+  })
+  return [...map.values()].sort(
+    (a, b) => b.completed + b.secondPending + b.rejected - (a.completed + a.secondPending + a.rejected) || a.label.localeCompare(b.label)
+  )
+}
+
+const outcomeCells = (row) => [row.completed, row.secondPending, row.rejected]
+
+const dleLabel = (row) => String(row.dleName || row.firstBy || '').trim() || 'Unknown DLE'
+
+export const buildDleReportTables = (sites) => {
+  const districtRows = groupUlaOutcomes(sites, (row) => `${dleLabel(row)}|||${row.district || 'Not set'}`)
+  const blockRows = groupUlaOutcomes(
+    sites,
+    (row) => `${dleLabel(row)}|||${row.district || 'Not set'}|||${row.block || 'Not set'}`
+  )
+  const panchayatRows = groupUlaOutcomes(
+    sites,
+    (row) => `${dleLabel(row)}|||${row.district || 'Not set'}|||${row.block || 'Not set'}|||${row.panchayat || 'Not set'}`
+  )
+  const totals = summarizeUlaOutcomes(sites)
+  const withTotal = (rows) => {
+    const body = rows.map((row) => {
+      const parts = row.label.split('|||')
+      return [...parts, ...outcomeCells(row)]
+    })
+    if (!body.length) return body
+    const pad = body[0].length - 3
+    return [...body, [...Array(pad - 1).fill(''), 'Total', totals.completed, totals.secondPending, totals.rejected]]
+  }
+  return [
+    {
+      title: 'By district',
+      headers: ['DLE', 'District', 'Completed surveys', '2nd visit pending', 'Rejected surveys'],
+      rows: withTotal(districtRows),
+    },
+    {
+      title: 'By block',
+      headers: ['DLE', 'District', 'Block', 'Completed surveys', '2nd visit pending', 'Rejected surveys'],
+      rows: withTotal(blockRows),
+    },
+    {
+      title: 'By panchayat',
+      headers: ['DLE', 'District', 'Block', 'Panchayat', 'Completed surveys', '2nd visit pending', 'Rejected surveys'],
+      rows: withTotal(panchayatRows),
+    },
+  ]
+}
+
 export const reportTableFor = (reportId, rows) => {
   if (reportId === 'district') {
-    return {
-      title: 'District report',
-      headers: GROUP_HEADERS,
-      rows: groupUlaRows(rows, (row) => row.district).map(bucketCells),
-    }
+    const table = buildDleReportTables(rows)[0]
+    return { ...table, title: 'DLE report by district' }
   }
   if (reportId === 'block') {
-    return {
-      title: 'Block report',
-      headers: ['District', 'Block', ...GROUP_HEADERS.slice(1)],
-      rows: groupUlaRows(rows, (row) => `${row.district || 'Not set'}|||${row.block || 'Not set'}`).map(
-        (row) => {
-          const [district, block] = row.label.split('|||')
-          return [district, block, ...bucketCells({ ...row, label: block }).slice(1)]
-        }
-      ),
-    }
+    const table = buildDleReportTables(rows)[1]
+    return { ...table, title: 'DLE report by block' }
   }
   if (reportId === 'panchayat') {
-    return {
-      title: 'Panchayat report',
-      headers: ['District', 'Block', 'Panchayat', ...GROUP_HEADERS.slice(1)],
-      rows: groupUlaRows(
-        rows,
-        (row) =>
-          `${row.district || 'Not set'}|||${row.block || 'Not set'}|||${row.panchayat || 'Not set'}`
-      ).map((row) => {
-        const [district, block, panchayat] = row.label.split('|||')
-        return [district, block, panchayat, ...bucketCells(row).slice(1)]
-      }),
-    }
+    const table = buildDleReportTables(rows)[2]
+    return { ...table, title: 'DLE report by panchayat' }
   }
   if (reportId === 'surveyor') {
+    const totals = summarizeUlaOutcomes(rows)
+    const body = groupUlaOutcomes(rows, dleLabel).map((row) => [row.label, ...outcomeCells(row)])
     return {
-      title: 'Surveyor report',
-      headers: ['Surveyor', 'Sites', '1st visits', '2nd visits'],
-      rows: buildSurveyorReport(rows).map((row) => [
-        row.label,
-        row.sites,
-        row.firstVisits,
-        row.secondVisits,
-      ]),
+      title: 'DLE report',
+      headers: ['DLE', 'Completed surveys', '2nd visit pending', 'Rejected surveys'],
+      rows: body.length
+        ? [...body, ['Total', totals.completed, totals.secondPending, totals.rejected]]
+        : [],
     }
   }
   if (reportId === 'daily') {
@@ -298,7 +438,7 @@ export const reportTableFor = (reportId, rows) => {
   if (reportId === 'approval') {
     return {
       title: 'Approval report',
-      headers: ['CA number', 'CA name', 'District', 'Visit', 'Approval', 'Remarks', 'Approved / rejected by'],
+      headers: ['CA number', 'CA name', 'District', 'Visit', 'Approval', 'Times rejected', 'Remarks', 'Approved by'],
       rows: [...rows]
         .sort((a, b) => Number(a.approvalStatus) - Number(b.approvalStatus) || String(a.caNumber).localeCompare(String(b.caNumber)))
         .map((row) => [
@@ -307,6 +447,7 @@ export const reportTableFor = (reportId, rows) => {
           row.district,
           row.visitLabel,
           getAmcApprovalLabel(row.approvalStatus),
+          row.timesRejected || 0,
           row.approvalRemarks,
           row.approvalBy,
         ]),
@@ -329,6 +470,7 @@ export const reportTableFor = (reportId, rows) => {
       '2nd visit by',
       'Visit status',
       'Approval',
+      'Times rejected',
       'Remarks',
       'Decision by',
       'Photos',
@@ -352,6 +494,7 @@ export const reportTableFor = (reportId, rows) => {
       row.secondBy,
       row.visitLabel,
       getAmcApprovalLabel(row.approvalStatus),
+      row.timesRejected || 0,
       row.approvalRemarks,
       row.approvalBy,
       row.photos,
@@ -399,6 +542,90 @@ export const downloadTextFile = (filename, content, type) => {
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+export const tablesToCsv = (tables) => {
+  const lines = []
+  tables.forEach((table, index) => {
+    if (index) lines.push('')
+    lines.push(escapeCsv(table.title))
+    lines.push(table.headers.map(escapeCsv).join(','))
+    table.rows.forEach((row) => lines.push(row.map(escapeCsv).join(',')))
+  })
+  return `\uFEFF${lines.join('\n')}`
+}
+
+export const tablesToExcelHtml = (title, tables) => {
+  const sections = tables
+    .map((table) => {
+      const head = table.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join('')
+      const body = table.rows
+        .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+        .join('')
+      return `<h3>${escapeHtml(table.title)}</h3><table border="1"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+    })
+    .join('<br/>')
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><h2>${escapeHtml(title)}</h2>${sections}</body></html>`
+}
+
+export const downloadUlaDlePdf = async (title, tables, filename) => {
+  const { default: jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' })
+  const margin = 36
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  let y = 42
+
+  const ensureSpace = (needed) => {
+    if (y + needed <= pageHeight - 36) return
+    doc.addPage()
+    y = 42
+  }
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.text(title, margin, y)
+  y += 18
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.text('Each CA is counted once: completed, 2nd visit pending, or still rejected.', margin, y)
+  y += 18
+
+  tables.forEach((table) => {
+    const colW = (pageWidth - margin * 2) / table.headers.length
+    ensureSpace(40)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(12)
+    doc.text(table.title, margin, y)
+    y += 16
+    doc.setFontSize(8)
+    table.headers.forEach((header, index) => {
+      doc.text(String(header), margin + index * colW + 2, y, { maxWidth: colW - 4 })
+    })
+    y += 8
+    doc.setLineWidth(0.4)
+    doc.line(margin, y, pageWidth - margin, y)
+    y += 12
+    doc.setFont('helvetica', 'normal')
+    if (!table.rows.length) {
+      doc.text('No surveys in this section.', margin, y)
+      y += 20
+      return
+    }
+    table.rows.forEach((row) => {
+      ensureSpace(16)
+      const isTotal = String(row.find((cell) => String(cell).trim()) || '') === 'Total' || row.includes('Total')
+      if (isTotal) doc.setFont('helvetica', 'bold')
+      row.forEach((cell, index) => {
+        doc.text(String(cell ?? ''), margin + index * colW + 2, y, { maxWidth: colW - 4 })
+      })
+      if (isTotal) doc.setFont('helvetica', 'normal')
+      y += 14
+    })
+    y += 12
+  })
+
+  doc.save(filename)
 }
 
 export const slugFilePart = (value) =>

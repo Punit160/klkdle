@@ -11,7 +11,7 @@ import {
 import { resolveJwtUserId } from "../../../Utils/requestUser.js";
 import { attachUlaPaymentFields } from "./bihar-ula-payment-controller.js";
 import { findUserById } from "../../../Model/DLE-Model/dle-user-model.js";
-import { isUserMasterAdmin } from "../../../Utils/userRoles.js";
+import { USER_ROLE_VLE, isUserMasterAdmin } from "../../../Utils/userRoles.js";
 import {
   AMC_DOC_APPROVAL,
   buildAmcApprovalUpdateData,
@@ -197,7 +197,48 @@ const enrichSurveysWithUserNames = async (req, rows) => {
     })
   );
 
+  await attachDleNames(serializedList, rows);
   return serializedList;
+};
+
+const attachDleNames = async (serializedList, rows) => {
+  const ids = collectSurveyUserIds(rows)
+    .map((id) => parseUserIdBigInt(id))
+    .filter((id) => id != null);
+  if (!ids.length) return;
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, email: true, role: true, parent_user_id: true },
+  });
+  const byId = new Map(users.map((user) => [user.id.toString(), user]));
+  const missingParentIds = users
+    .filter((user) => Number(user.role) === USER_ROLE_VLE && user.parent_user_id)
+    .map((user) => user.parent_user_id)
+    .filter((id) => !byId.has(id.toString()));
+  if (missingParentIds.length) {
+    const parents = await prisma.user.findMany({
+      where: { id: { in: missingParentIds } },
+      select: { id: true, name: true, email: true, role: true, parent_user_id: true },
+    });
+    parents.forEach((parent) => byId.set(parent.id.toString(), parent));
+  }
+
+  const labelFor = (userId) => {
+    const user = byId.get(String(userId || "").trim());
+    if (!user) return "";
+    if (Number(user.role) === USER_ROLE_VLE && user.parent_user_id) {
+      const parent = byId.get(user.parent_user_id.toString());
+      if (parent) return String(parent.name || parent.email || "").trim();
+    }
+    return String(user.name || user.email || "").trim();
+  };
+
+  serializedList.forEach((serialized, index) => {
+    const row = rows[index];
+    serialized.dle_name = labelFor(row?.user_id) || serialized.user_name || null;
+    serialized.dle_name2 = labelFor(row?.user_id2) || serialized.user_name2 || null;
+  });
 };
 
 const serializeSurveyResponse = async (req, row) => {
@@ -1649,23 +1690,47 @@ const countValue = (value) => Number(value || 0);
 
 /** District totals for every surveyor. Field users see their company; admins see every company. */
 const findUlaDistrictSummary = async (companyId) => {
-  const filled = (column) => `\`${column}\` IS NOT NULL AND TRIM(\`${column}\`) <> ''`;
+  const filled = (column) => `survey.\`${column}\` IS NOT NULL AND TRIM(survey.\`${column}\`) <> ''`;
   const firstDone = `(${filled("panel_one_img")} OR ${filled("system_img")})`;
   const complete = `(${firstDone}) AND (${filled("acdb_img")}) AND (${filled("system_img")}) AND (${filled("inverter_no")}) AND (${filled("inverter_img")}) AND ((${filled("solar_meter_img")}) OR ((${filled("system_img2")}) AND (${filled("solar_meter_img2")})))`;
-  const companySql = companyId ? Prisma.sql`WHERE company_id = ${String(companyId)}` : Prisma.empty;
+  const companySql = companyId ? Prisma.sql`AND survey.company_id = ${String(companyId)}` : Prisma.empty;
+  const newerCompanySql = companyId ? Prisma.sql`AND newer.company_id = ${String(companyId)}` : Prisma.empty;
   const rows = await prisma.$queryRaw`
     SELECT
-      COALESCE(NULLIF(TRIM(district), ''), 'Not set') AS district,
+      COALESCE(NULLIF(TRIM(survey.district), ''), 'Not set') AS district,
       COUNT(*) AS sites,
       SUM(CASE WHEN ${Prisma.raw(firstDone)} THEN 1 ELSE 0 END) AS first_done,
       SUM(CASE WHEN NOT (${Prisma.raw(firstDone)}) THEN 1 ELSE 0 END) AS first_incomplete,
       SUM(CASE WHEN (${Prisma.raw(firstDone)}) AND NOT (${Prisma.raw(complete)}) THEN 1 ELSE 0 END) AS second_pending,
       SUM(CASE WHEN ${Prisma.raw(complete)} THEN 1 ELSE 0 END) AS complete
-    FROM bihar_ula_site_survey
-    ${companySql}
-    GROUP BY COALESCE(NULLIF(TRIM(district), ''), 'Not set')
+    FROM bihar_ula_site_survey AS survey
+    WHERE (survey.approval_status IS NULL OR survey.approval_status <> 2)
+      AND (
+        survey.ca_no IS NULL OR TRIM(survey.ca_no) = ''
+        OR survey.id = (
+          SELECT MAX(newer.id)
+          FROM bihar_ula_site_survey AS newer
+          WHERE (newer.approval_status IS NULL OR newer.approval_status <> 2)
+            AND TRIM(newer.ca_no) = TRIM(survey.ca_no)
+            ${newerCompanySql}
+        )
+      )
+      ${companySql}
+    GROUP BY COALESCE(NULLIF(TRIM(survey.district), ''), 'Not set')
     ORDER BY sites DESC, district ASC
   `;
+  const rejectedRows = await prisma.$queryRaw`
+    SELECT
+      COALESCE(NULLIF(TRIM(district), ''), 'Not set') AS district,
+      COUNT(*) AS rejected
+    FROM bihar_ula_site_survey
+    WHERE approval_status = 2
+      ${companyId ? Prisma.sql`AND company_id = ${String(companyId)}` : Prisma.empty}
+    GROUP BY COALESCE(NULLIF(TRIM(district), ''), 'Not set')
+  `;
+  const rejectedByDistrict = new Map(
+    rejectedRows.map((row) => [String(row.district || "Not set"), countValue(row.rejected)])
+  );
   return rows.map((row) => ({
     district: String(row.district || "Not set"),
     sites: countValue(row.sites),
@@ -1673,6 +1738,7 @@ const findUlaDistrictSummary = async (companyId) => {
     firstIncomplete: countValue(row.first_incomplete),
     secondPending: countValue(row.second_pending),
     complete: countValue(row.complete),
+    timesRejected: rejectedByDistrict.get(String(row.district || "Not set")) || 0,
   }));
 };
 

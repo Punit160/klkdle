@@ -1,5 +1,94 @@
 import { getAmcApprovalLabel } from '../../../utils/amcApproval'
 
+export const INSPECTION_POINTS = [
+  { key: 'mms_structure', sno: 1, label: 'MMS Structure' },
+  { key: 'mms_foundation', sno: 2, label: 'MMS Structure Foundation' },
+  { key: 'pv_panel', sno: 3, label: 'PV Panel' },
+  { key: 'shadow_pv', sno: 4, label: 'Shadow on PV Panel' },
+  { key: 'inverter', sno: 5, label: 'Inverter' },
+  { key: 'acdb', sno: 6, label: 'ACDB' },
+  { key: 'solar_meter', sno: 7, label: 'Solar Meter' },
+  { key: 'plant_status', sno: 8, label: 'Plant Status' },
+  { key: 'la', sno: 9, label: 'LA (Lightning Arrester)' },
+  { key: 'la_foundation', sno: 10, label: 'LA Foundation' },
+  { key: 'la_height', sno: 11, label: 'Height of LA' },
+  { key: 'dc_cable', sno: 12, label: 'DC Cable' },
+  { key: 'dc_cable_dressing', sno: 13, label: 'DC Cable Dressing' },
+  { key: 'ac_cable', sno: 14, label: 'AC Cable' },
+  { key: 'ac_cable_dressing', sno: 15, label: 'AC Cable Dressing' },
+  { key: 'earthing_cable', sno: 16, label: 'Earthing Cable' },
+  { key: 'earthing_cable_dressing', sno: 17, label: 'Earthing Cable Dressing' },
+  { key: 'earthing_electrode', sno: 18, label: 'Earthing (Earth Electrode)' },
+  { key: 'earth_distance', sno: 19, label: 'Distance Between Each Earth Electrode' },
+  { key: 'rms', sno: 20, label: 'RMS' },
+  { key: 'rms_sim', sno: 21, label: 'RMS SIM' },
+  { key: 'portal_upload', sno: 22, label: 'Portal Upload' },
+]
+
+const inspectionExportDate = (value) => {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
+}
+
+/** One row per inspection, with every checklist point, not only the on-screen columns. */
+export const inspectionFullExcelTable = (records) => ({
+  title: 'Bihar ULA site inspections',
+  headers: [
+    'CA number',
+    'Consumer',
+    'Mobile',
+    'District',
+    'Block',
+    'Panchayat',
+    'Village',
+    'Inspection date',
+    'Inspected by',
+    'Latitude',
+    'Longitude',
+    'Photos',
+    'Approval',
+    'Approval date',
+    'Approval remarks',
+    'Approved / rejected by',
+    ...INSPECTION_POINTS.flatMap((item) => [
+      `${item.sno}. ${item.label} — status`,
+      `${item.sno}. ${item.label} — remarks`,
+      `${item.sno}. ${item.label} — serial`,
+      `${item.sno}. ${item.label} — photo`,
+    ]),
+  ],
+  rows: records.map((row) => {
+    const answers = row.answers || {}
+    return [
+      row.ca_no || row.ca || '',
+      row.consumer_name || row.name || '',
+      row.mobile || '',
+      row.district || '',
+      row.block || '',
+      row.panchayat || '',
+      row.village || '',
+      inspectionExportDate(row.inspection_date || row.day),
+      row.user_name || row.inspector || '',
+      row.latitude || '',
+      row.longitude || '',
+      row.photo_count ?? row.photos ?? '',
+      getAmcApprovalLabel(row.approval_status ?? row.status),
+      inspectionExportDate(row.approval_date),
+      row.approval_remarks || row.remarks || '',
+      row.approval_by || row.by || '',
+      ...INSPECTION_POINTS.flatMap((item) => {
+        const answer = answers[item.key] || {}
+        return [
+          answer.status || '',
+          answer.remarks || '',
+          answer.serial || '',
+          answer.photo_url || answer.photo || '',
+        ]
+      }),
+    ]
+  }),
+})
+
 export const INSPECTION_REPORT_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'district', label: 'District' },

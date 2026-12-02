@@ -32,19 +32,25 @@ import {
 import {
   ULA_REPORT_TABS,
   ULA_VISIT_OPTIONS,
-  buildSurveyorReport,
+  buildDleReportTables,
   classifyUlaVisit,
   downloadTextFile,
+  downloadUlaDlePdf,
   filterUlaDashboardRows,
-  groupUlaRows,
+  groupUlaOutcomes,
   reportTableFor,
   slugFilePart,
+  summarizeUlaOutcomes,
   summarizeUlaRows,
   surveyDayKey,
   istDayKey,
   istTodayKey,
+  splitUlaCurrentAndRejected,
   tableToCsv,
   tableToExcelHtml,
+  tablesToCsv,
+  tablesToExcelHtml,
+  uniqueUlaReportSites,
 } from './ulaDashboardReports'
 import { userIsAdmin } from '../../../utils/userRoles'
 import BiharUlaPayments from './BiharUlaPayments'
@@ -95,6 +101,7 @@ const mapReportRow = (row) => {
     secondWorkDay: row.second_visit_at ? istDayKey(row.second_visit_at) : '',
     createdAt: row.created_at || '',
     secondVisitAt: row.second_visit_at || '',
+    dleName: row.dle_name || resolveUlaSurveyorDisplayName(row) || '',
     firstBy: resolveUlaSurveyorDisplayName(row),
     secondBy: secondBy === '—' ? '' : secondBy,
     visitKey: visit.key,
@@ -129,6 +136,26 @@ const StatButton = ({ icon: Icon, title, value, subtitle, tone = 'primary', acti
     {subtitle ? <small>{subtitle}</small> : null}
   </button>
 )
+
+const PagedTable = ({ items, resetKey = '', children }) => {
+  const [page, setPage] = useState(1)
+  useEffect(() => {
+    setPage(1)
+  }, [resetKey])
+  const totalPages = Math.max(Math.ceil(items.length / PER_PAGE), 1)
+  const current = Math.min(page, totalPages)
+  const visible = items.slice((current - 1) * PER_PAGE, current * PER_PAGE)
+  return (
+    <>
+      {children(visible)}
+      {items.length > PER_PAGE ? (
+        <div className="d-flex justify-content-end p-3 pt-2 ula-dash-no-print">
+          <Pagination currentPage={current} totalPages={totalPages} onPageChange={setPage} />
+        </div>
+      ) : null}
+    </>
+  )
+}
 
 const GroupTable = ({ table }) => {
   if (!table.rows.length) {
@@ -165,7 +192,6 @@ const BiharUlaDashboard = () => {
   const [allLoading, setAllLoading] = useState(false)
   const [allError, setAllError] = useState('')
   const [reportScope, setReportScope] = useState('mine')
-  const [allDistricts, setAllDistricts] = useState([])
   const [scope, setScope] = useState('mine')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -178,6 +204,7 @@ const BiharUlaDashboard = () => {
   const [rejectRemarks, setRejectRemarks] = useState('')
   const [rejectRemarksError, setRejectRemarksError] = useState('')
   const [todayKind, setTodayKind] = useState('')
+  const [downloadDistrict, setDownloadDistrict] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -187,17 +214,15 @@ const BiharUlaDashboard = () => {
     setAllError('')
     setReportScope('mine')
     fetchUlaReport()
-      .then(({ rows: loaded, scope: loadedScope, districts }) => {
+      .then(({ rows: loaded, scope: loadedScope }) => {
         if (!cancelled) {
           setRows(loaded.map(mapReportRow))
-          setAllDistricts(Array.isArray(districts) ? districts : [])
           setScope(loadedScope === 'all' ? 'all' : 'mine')
         }
       })
       .catch((err) => {
         if (!cancelled) {
           setRows([])
-          setAllDistricts([])
           setError(getApiErrorMessage(err, 'Could not load the ULA dashboard.'))
         }
       })
@@ -237,33 +262,52 @@ const BiharUlaDashboard = () => {
     [reportSource, filters.district, filters.block]
   )
   const surveyorOptions = useMemo(
-    () => uniqueSorted(reportSource.flatMap((row) => [row.firstBy, row.secondBy])),
+    () => uniqueSorted(reportSource.map((row) => row.dleName || row.firstBy)),
     [reportSource]
   )
 
+  const loadedSplit = useMemo(() => splitUlaCurrentAndRejected(rows), [rows])
+  const sourceSplit = useMemo(() => splitUlaCurrentAndRejected(reportSource), [reportSource])
+  const summaryFilters = useMemo(
+    () => (seesAllSites || reportScope === 'mine' ? filters : EMPTY_FILTERS),
+    [seesAllSites, reportScope, filters]
+  )
+  const currentSummaryFilters = useMemo(
+    () => (String(summaryFilters.approval) === '2' ? { ...summaryFilters, approval: '' } : summaryFilters),
+    [summaryFilters]
+  )
   const personalFiltered = useMemo(
-    () => filterUlaDashboardRows(rows, seesAllSites || reportScope === 'mine' ? filters : EMPTY_FILTERS),
-    [rows, filters, seesAllSites, reportScope]
+    () => filterUlaDashboardRows(loadedSplit.current, currentSummaryFilters),
+    [loadedSplit, currentSummaryFilters]
   )
-  const filtered = useMemo(() => filterUlaDashboardRows(reportSource, filters), [reportSource, filters])
+  const rejectedForCards = useMemo(
+    () => filterUlaDashboardRows(loadedSplit.rejected, { ...currentSummaryFilters, approval: '', visit: '' }),
+    [loadedSplit, currentSummaryFilters]
+  )
+  const filtered = useMemo(
+    () => filterUlaDashboardRows(sourceSplit.current, filters),
+    [sourceSplit, filters]
+  )
+  const dleReportSites = useMemo(
+    () => filterUlaDashboardRows(uniqueUlaReportSites(reportSource), { ...filters, approval: '', visit: '' }),
+    [reportSource, filters]
+  )
+  const outcomeSummary = useMemo(() => summarizeUlaOutcomes(dleReportSites), [dleReportSites])
+  const outcomeDistricts = useMemo(
+    () => groupUlaOutcomes(dleReportSites, (row) => row.district || 'Not set'),
+    [dleReportSites]
+  )
+  const dleCountRows = useMemo(
+    () => groupUlaOutcomes(dleReportSites, (row) => row.dleName || row.firstBy || 'Unknown DLE')
+      .map((row) => [row.label, row.completed, row.secondPending, row.rejected]),
+    [dleReportSites]
+  )
   const summary = useMemo(() => summarizeUlaRows(personalFiltered), [personalFiltered])
-  const myDistrictGroups = useMemo(
-    () => groupUlaRows(filtered, (row) => row.district).slice(0, 12),
-    [filtered]
+  const countReport = report === 'district' || report === 'block' || report === 'panchayat' || report === 'surveyor'
+  const table = useMemo(
+    () => reportTableFor(report, countReport ? dleReportSites : filtered),
+    [report, countReport, dleReportSites, filtered]
   )
-  const allDistrictRows = useMemo(
-    () => allDistricts.map((row) => ({
-      label: row.district,
-      total: Number(row.sites) || 0,
-      firstDone: Number(row.firstDone) || 0,
-      incomplete: Number(row.firstIncomplete) || 0,
-      secondPending: Number(row.secondPending) || 0,
-      complete: Number(row.complete) || 0,
-    })),
-    [allDistricts]
-  )
-  const table = useMemo(() => reportTableFor(report, filtered), [report, filtered])
-  const surveyorPreview = useMemo(() => buildSurveyorReport(filtered).slice(0, 8), [filtered])
 
   const totalPages = Math.ceil(table.rows.length / PER_PAGE) || 1
   const pagedRows = table.rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)
@@ -307,9 +351,32 @@ const BiharUlaDashboard = () => {
   }
 
   const openApprovalReport = (status) => {
+    if (Number(status) === 2) return
     if (!seesAllSites) setReportScope('mine')
+    setPage(1)
     setFilter('approval', String(status))
     setReport('approval')
+  }
+
+  const exportDleReport = async (format) => {
+    const unique = uniqueUlaReportSites(reportSource)
+    const sites = downloadDistrict
+      ? unique.filter((row) => row.district === downloadDistrict)
+      : unique
+    const tables = buildDleReportTables(sites)
+    const place = downloadDistrict || 'all-districts'
+    const stamp = new Date().toISOString().slice(0, 10)
+    const title = `Bihar ULA DLE report — ${downloadDistrict || 'All districts'}`
+    const base = `bihar-ula-dle-${slugFilePart(place)}-${stamp}`
+    if (format === 'csv') {
+      downloadTextFile(`${base}.csv`, tablesToCsv(tables), 'text/csv;charset=utf-8')
+      return
+    }
+    if (format === 'excel') {
+      downloadTextFile(`${base}.xls`, tablesToExcelHtml(title, tables), 'application/vnd.ms-excel')
+      return
+    }
+    await downloadUlaDlePdf(title, tables, `${base}.pdf`)
   }
 
   const exportTable = (format) => {
@@ -382,7 +449,7 @@ const BiharUlaDashboard = () => {
     }
   }
 
-  const approvalSeries = [summary.pending, summary.approved, summary.rejected]
+  const approvalSeries = [summary.pending, summary.approved]
   const viewingAllReport = !seesAllSites && reportScope === 'all'
   const allReportReady = !viewingAllReport || (allRows != null && !allLoading)
   const reportFilterActive = !viewingAllReport
@@ -390,7 +457,6 @@ const BiharUlaDashboard = () => {
   const completionPct = summary.total
     ? Math.round(((summary.completeFirst + summary.completeSecond) / summary.total) * 100)
     : 0
-  const recentSites = personalFiltered.slice(0, 8)
   const todayKey = istTodayKey()
   const formatWorkTime = (value) => {
     if (!value) return '—'
@@ -403,7 +469,7 @@ const BiharUlaDashboard = () => {
       hour12: true,
     }).format(date)
   }
-  const todayWork = rows.flatMap((row) => {
+  const todayWork = loadedSplit.current.flatMap((row) => {
     const items = []
     if (row.firstWorkDay === todayKey) {
       items.push({
@@ -508,7 +574,7 @@ const BiharUlaDashboard = () => {
                       </div>
                       <div>
                         <h5>Site visits</h5>
-                        <p>Completion, 2nd visit queue, and approval of the filtered sites</p>
+                        <p>Each CA is counted once. Times rejected is a count only.</p>
                       </div>
                     </div>
                     <button type="button" className="btn btn-sm btn-light-brand" onClick={() => openVisitReport('')}>
@@ -525,7 +591,7 @@ const BiharUlaDashboard = () => {
                     <div className="bihar-amc-stat-grid">
                       <StatButton icon={FiActivity} title="Pending approval" value={summary.pending} subtitle="Waiting for admin" tone="warning" active={reportFilterActive && filters.approval === '0'} onClick={() => openApprovalReport(0)} />
                       <StatButton icon={FiCheckCircle} title="Approved" value={summary.approved} subtitle="Click to view sites" tone="success" active={reportFilterActive && filters.approval === '1'} onClick={() => openApprovalReport(1)} />
-                      <StatButton icon={FiXCircle} title="Rejected" value={summary.rejected} subtitle="Click to view sites" tone="danger" active={reportFilterActive && filters.approval === '2'} onClick={() => openApprovalReport(2)} />
+                      <StatButton icon={FiXCircle} title="Times rejected" value={rejectedForCards.length} subtitle="Not included in site totals" tone="danger" />
                       <StatButton icon={FiSun} title="Complete on 1st visit" value={summary.completeFirst} subtitle="Solar meter already captured" tone="info" active={reportFilterActive && filters.visit === 'complete_first'} onClick={() => openVisitReport('complete_first')} />
                     </div>
 
@@ -563,6 +629,8 @@ const BiharUlaDashboard = () => {
                           onClick={() => setTodayKind('2nd visit')}
                         />
                       </div>
+                      <PagedTable items={todayBySurveyor} resetKey={`${todayKey}:${todayBySurveyor.length}`}>
+                        {(rows) => (
                       <div className="table-responsive mb-3">
                         <table className="table bihar-amc-table mb-0">
                           <thead>
@@ -574,12 +642,12 @@ const BiharUlaDashboard = () => {
                             </tr>
                           </thead>
                           <tbody>
-                            {todayBySurveyor.length === 0 ? (
+                            {rows.length === 0 ? (
                               <tr>
                                 <td colSpan={4}><div className="bihar-amc-empty">No ULA visits today.</div></td>
                               </tr>
                             ) : (
-                              todayBySurveyor.map((item) => (
+                              rows.map((item) => (
                                 <tr key={item.name}>
                                   <td className="fw-semibold">{item.name}</td>
                                   <td>{item.total}</td>
@@ -591,6 +659,10 @@ const BiharUlaDashboard = () => {
                           </tbody>
                         </table>
                       </div>
+                        )}
+                      </PagedTable>
+                      <PagedTable items={visibleToday} resetKey={`${todayKind}:${visibleToday.length}`}>
+                        {(rows) => (
                       <div className="table-responsive">
                         <table className="table bihar-amc-table mb-0">
                           <thead>
@@ -603,12 +675,12 @@ const BiharUlaDashboard = () => {
                             </tr>
                           </thead>
                           <tbody>
-                            {visibleToday.length === 0 ? (
+                            {rows.length === 0 ? (
                               <tr>
                                 <td colSpan={5}><div className="bihar-amc-empty">{todayKind ? `No ${todayKind}s today.` : 'No ULA visits today.'}</div></td>
                               </tr>
                             ) : (
-                              visibleToday.map((item) => (
+                              rows.map((item) => (
                                 <tr
                                   key={item.key}
                                   className="ula-clickable-row"
@@ -630,6 +702,8 @@ const BiharUlaDashboard = () => {
                           </tbody>
                         </table>
                       </div>
+                        )}
+                      </PagedTable>
                     </div>
 
                     <div className="bihar-amc-panel-grid">
@@ -640,6 +714,8 @@ const BiharUlaDashboard = () => {
                             View all
                           </button>
                         </div>
+                        <PagedTable items={personalFiltered} resetKey={personalFiltered.length}>
+                          {(rows) => (
                         <div className="table-responsive">
                           <table className="table bihar-amc-table mb-0">
                             <thead>
@@ -651,12 +727,12 @@ const BiharUlaDashboard = () => {
                               </tr>
                             </thead>
                             <tbody>
-                              {recentSites.length === 0 ? (
+                              {rows.length === 0 ? (
                                 <tr>
                                   <td colSpan={4}><div className="bihar-amc-empty">No ULA sites yet.</div></td>
                                 </tr>
                               ) : (
-                                recentSites.map((row) => (
+                                rows.map((row) => (
                                   <tr key={row.id}>
                                     <td>{row.surveyDateLabel}</td>
                                     <td>
@@ -675,6 +751,8 @@ const BiharUlaDashboard = () => {
                             </tbody>
                           </table>
                         </div>
+                          )}
+                        </PagedTable>
                       </div>
                       <div className="bihar-amc-panel">
                         <div className="bihar-amc-panel-head">
@@ -689,8 +767,8 @@ const BiharUlaDashboard = () => {
                               height={280}
                               series={approvalSeries}
                               options={{
-                                labels: ['Pending', 'Approved', 'Rejected'],
-                                colors: ['#e49e3d', '#25b865', '#ea4d4d'],
+                                labels: ['Pending', 'Approved'],
+                                colors: ['#e49e3d', '#25b865'],
                                 legend: { position: 'bottom', fontSize: '12px' },
                                 dataLabels: { enabled: true },
                                 plotOptions: { pie: { donut: { size: '72%' } } },
@@ -701,7 +779,7 @@ const BiharUlaDashboard = () => {
                         <div className="bihar-amc-footer-stats">
                           <div className="bihar-amc-footer-stat"><span>Pending</span><strong>{summary.pending}</strong></div>
                           <div className="bihar-amc-footer-stat"><span>Approved</span><strong>{summary.approved}</strong></div>
-                          <div className="bihar-amc-footer-stat"><span>Rejected</span><strong>{summary.rejected}</strong></div>
+                          <div className="bihar-amc-footer-stat"><span>Times rejected</span><strong>{rejectedForCards.length}</strong></div>
                           <div className="bihar-amc-footer-stat"><span>Sites</span><strong>{summary.total}</strong></div>
                         </div>
                       </div>
@@ -728,15 +806,26 @@ const BiharUlaDashboard = () => {
                         </p>
                       </div>
                     </div>
-                    <div className="d-flex flex-wrap gap-2 ula-dash-no-print">
-                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportTable('csv')} disabled={!allReportReady}>
+                    <div className="d-flex flex-wrap align-items-center gap-2 ula-dash-no-print">
+                      <select
+                        value={downloadDistrict}
+                        onChange={(event) => setDownloadDistrict(event.target.value)}
+                        aria-label="Download district"
+                      >
+                        <option value="">All districts</option>
+                        {districtOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                      </select>
+                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportDleReport('pdf')} disabled={!allReportReady}>
+                        <FiDownload size={13} /> PDF
+                      </button>
+                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportDleReport('csv')} disabled={!allReportReady}>
                         <FiDownload size={13} /> CSV
                       </button>
-                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportTable('excel')} disabled={!allReportReady}>
-                        <FiDownload size={13} /> Excel
+                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportDleReport('excel')} disabled={!allReportReady}>
+                        <FiDownload size={13} /> XLS
                       </button>
-                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportTable('json')} disabled={!allReportReady}>
-                        <FiDownload size={13} /> JSON
+                      <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => exportTable('csv')} disabled={!allReportReady}>
+                        This table
                       </button>
                       <button type="button" className="btn btn-sm btn-light d-inline-flex align-items-center gap-1" onClick={() => window.print()}>
                         <FiPrinter size={13} /> Print
@@ -789,13 +878,12 @@ const BiharUlaDashboard = () => {
                         ))}
                       </select>
                       <select value={filters.approval} onChange={(event) => setFilter('approval', event.target.value)}>
-                        <option value="">All approvals</option>
+                        <option value="">Current sites</option>
                         <option value="0">Pending</option>
                         <option value="1">Approved</option>
-                        <option value="2">Rejected</option>
                       </select>
                       <select value={filters.surveyor} onChange={(event) => setFilter('surveyor', event.target.value)}>
-                        <option value="">All surveyors</option>
+                        <option value="">All DLEs</option>
                         {surveyorOptions.map((name) => <option key={name} value={name}>{name}</option>)}
                       </select>
                       <input type="date" value={filters.from} onChange={(event) => setFilter('from', event.target.value)} aria-label="From date" />
@@ -822,25 +910,25 @@ const BiharUlaDashboard = () => {
                       <>
                         <div className="bihar-amc-panel mb-3">
                           <div className="bihar-amc-panel-head">
-                            <h6>{seesAllSites || viewingAllReport ? 'District-wise ULA progress' : 'Your district progress'}</h6>
+                            <h6>{seesAllSites || viewingAllReport ? 'Unique survey counts by district' : 'Your unique survey counts'}</h6>
                           </div>
                           <div className="p-2 pb-0">
-                            {myDistrictGroups.length ? (
+                            {outcomeDistricts.length ? (
                               <ReactApexChart
                                 type="bar"
                                 height={340}
                                 series={[
-                                  { name: 'Sites', data: myDistrictGroups.map((row) => row.total) },
-                                  { name: 'Approved', data: myDistrictGroups.map((row) => row.approved) },
-                                  { name: '2nd visit pending', data: myDistrictGroups.map((row) => row.secondPending) },
+                                  { name: 'Completed surveys', data: outcomeDistricts.map((row) => row.completed) },
+                                  { name: '2nd visit pending', data: outcomeDistricts.map((row) => row.secondPending) },
+                                  { name: 'Rejected surveys', data: outcomeDistricts.map((row) => row.rejected) },
                                 ]}
                                 options={{
                                   chart: { toolbar: { show: false } },
-                                  colors: ['#3454d1', '#25b865', '#e49e3d'],
+                                  colors: ['#25b865', '#e49e3d', '#ea4d4d'],
                                   stroke: { width: [0, 0, 0], curve: 'smooth' },
                                   plotOptions: { bar: { borderRadius: 6, columnWidth: '48%' } },
                                   xaxis: {
-                                    categories: myDistrictGroups.map((row) => row.label),
+                                    categories: outcomeDistricts.map((row) => row.label),
                                     labels: { rotate: -35, style: { fontSize: '11px', colors: '#64748b' } },
                                   },
                                   grid: { borderColor: '#eef2f6', strokeDashArray: 4 },
@@ -853,35 +941,35 @@ const BiharUlaDashboard = () => {
                             )}
                           </div>
                           <div className="bihar-amc-footer-stats">
-                            <div className="bihar-amc-footer-stat"><span>Sites</span><strong>{summary.total}</strong></div>
-                            <div className="bihar-amc-footer-stat"><span>Complete</span><strong>{summary.completeFirst + summary.completeSecond}</strong></div>
-                            <div className="bihar-amc-footer-stat"><span>2nd pending</span><strong>{summary.secondPending}</strong></div>
-                            <div className="bihar-amc-footer-stat"><span>Completion</span><strong>{completionPct}%</strong></div>
+                            <div className="bihar-amc-footer-stat"><span>Completed</span><strong>{outcomeSummary.completed}</strong></div>
+                            <div className="bihar-amc-footer-stat"><span>2nd pending</span><strong>{outcomeSummary.secondPending}</strong></div>
+                            <div className="bihar-amc-footer-stat"><span>Rejected</span><strong>{outcomeSummary.rejected}</strong></div>
+                            <div className="bihar-amc-footer-stat"><span>Districts</span><strong>{outcomeDistricts.length}</strong></div>
                           </div>
                         </div>
 
                         <div className="bihar-amc-panel mb-3">
                           <div className="bihar-amc-panel-head">
                             <h6>All districts</h6>
-                            <span className="fs-12 text-muted">Every district, including sites visited by other surveyors</span>
+                            <span className="fs-12 text-muted">One count per CA</span>
                           </div>
+                          <PagedTable items={outcomeDistricts} resetKey={outcomeDistricts.length}>
+                            {(rows) => (
                           <div className="table-responsive">
                             <table className="table bihar-amc-table mb-0">
                               <thead>
                                 <tr>
                                   <th>District</th>
-                                  <th>Sites</th>
-                                  <th>1st visit done</th>
-                                  <th>1st visit incomplete</th>
+                                  <th>Completed surveys</th>
                                   <th>2nd visit pending</th>
-                                  <th>Visits complete</th>
+                                  <th>Rejected surveys</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {allDistrictRows.length === 0 ? (
-                                  <tr><td colSpan={6}><div className="bihar-amc-empty">No districts yet.</div></td></tr>
+                                {rows.length === 0 ? (
+                                  <tr><td colSpan={4}><div className="bihar-amc-empty">No districts yet.</div></td></tr>
                                 ) : (
-                                  allDistrictRows.map((row) => (
+                                  rows.map((row) => (
                                     <tr key={row.label}>
                                       <td>
                                         <div className="bihar-amc-district-cell">
@@ -889,30 +977,34 @@ const BiharUlaDashboard = () => {
                                           <span className="fw-semibold">{row.label}</span>
                                         </div>
                                       </td>
-                                      <td><span className="badge bg-gray-200 text-dark">{row.total}</span></td>
-                                      <td>{row.firstDone}</td>
-                                      <td>{row.incomplete}</td>
+                                      <td>{row.completed}</td>
                                       <td>{row.secondPending}</td>
-                                      <td>{row.complete}</td>
+                                      <td>{row.rejected}</td>
                                     </tr>
                                   ))
                                 )}
                               </tbody>
                             </table>
                           </div>
+                            )}
+                          </PagedTable>
                         </div>
 
                         <div className="bihar-amc-panel">
                           <div className="bihar-amc-panel-head">
-                            <h6>Top surveyors</h6>
+                            <h6>DLE counts</h6>
                           </div>
-                          <GroupTable
-                            table={{
-                              title: 'Surveyors',
-                              headers: ['Surveyor', 'Sites', '1st visits', '2nd visits'],
-                              rows: surveyorPreview.map((row) => [row.label, row.sites, row.firstVisits, row.secondVisits]),
-                            }}
-                          />
+                          <PagedTable items={dleCountRows} resetKey={dleCountRows.length}>
+                            {(rows) => (
+                              <GroupTable
+                                table={{
+                                  title: 'DLEs',
+                                  headers: ['DLE', 'Completed surveys', '2nd visit pending', 'Rejected surveys'],
+                                  rows,
+                                }}
+                              />
+                            )}
+                          </PagedTable>
                         </div>
                       </>
                     )}
@@ -942,6 +1034,7 @@ const BiharUlaDashboard = () => {
                                 <th>Visit</th>
                                 <th>Surveyors</th>
                                 <th>Approval</th>
+                                <th>Times rejected</th>
                                 <th className="ula-dash-no-print">View</th>
                                 {isAdmin ? <th className="ula-dash-no-print">Actions</th> : null}
                               </tr>
@@ -949,7 +1042,7 @@ const BiharUlaDashboard = () => {
                             <tbody>
                               {filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE).length === 0 ? (
                                 <tr>
-                                  <td colSpan={isAdmin ? 7 : 6}><div className="bihar-amc-empty">No sites match these filters.</div></td>
+                                  <td colSpan={isAdmin ? 8 : 7}><div className="bihar-amc-empty">No sites match these filters.</div></td>
                                 </tr>
                               ) : (
                                 filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((row) => (
@@ -972,6 +1065,7 @@ const BiharUlaDashboard = () => {
                                       </span>
                                       {row.approvalRemarks ? <div className="fs-11 text-muted mt-1">{row.approvalRemarks}</div> : null}
                                     </td>
+                                    <td>{row.timesRejected || 0}</td>
                                     <td className="ula-dash-no-print">
                                       <button type="button" className="btn btn-sm btn-light border d-inline-flex align-items-center gap-1" onClick={() => navigate(`${pages.bihar.ulaDetails}?id=${row.id}`)}>
                                         View

@@ -17,7 +17,7 @@ import { userIsAdmin } from '../../../utils/userRoles'
 import { AMC_DOC_APPROVAL, getAmcApprovalLabel } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { downloadTextFile, slugFilePart, tableToCsv, tableToExcelHtml } from './ulaDashboardReports'
-import { INSPECTION_REPORT_TABS, groupInspections, inspectionReportTable } from './inspectionDashboardReports'
+import { INSPECTION_REPORT_TABS, groupInspections, inspectionFullExcelTable, inspectionReportTable } from './inspectionDashboardReports'
 import '../../../styles/Bihar/bihar-ssl-amc-dashboard.css'
 import '../../../styles/ula-dashboard.css'
 import '../../../styles/bihar-ula.css'
@@ -82,6 +82,26 @@ const Stat = ({ icon: Icon, title, value, subtitle, tone = 'primary', active, on
     {subtitle ? <small>{subtitle}</small> : null}
   </button>
 )
+
+const PagedTable = ({ items, resetKey = '', children }) => {
+  const [page, setPage] = useState(1)
+  useEffect(() => {
+    setPage(1)
+  }, [resetKey])
+  const totalPages = Math.max(Math.ceil(items.length / PER_PAGE), 1)
+  const current = Math.min(page, totalPages)
+  const visible = items.slice((current - 1) * PER_PAGE, current * PER_PAGE)
+  return (
+    <>
+      {children(visible)}
+      {items.length > PER_PAGE ? (
+        <div className="d-flex justify-content-end p-3 pt-2">
+          <Pagination currentPage={current} totalPages={totalPages} onPageChange={setPage} />
+        </div>
+      ) : null}
+    </>
+  )
+}
 
 const ReportTable = ({ table }) => {
   if (!table.rows.length) return <div className="bihar-amc-empty">No rows match these filters.</div>
@@ -219,8 +239,18 @@ const BiharUlaInspectionDashboard = () => {
   const exportReport = (format) => {
     const stamp = new Date().toISOString().slice(0, 10)
     const base = `${slugFilePart(table.title)}-${stamp}`
-    if (format === 'excel') {
-      downloadTextFile(`${base}.xls`, tableToExcelHtml(table), 'application/vnd.ms-excel')
+    if (format === 'excel' || format === 'csv') {
+      const ids = new Set(filtered.map((row) => String(row.id)))
+      const full = inspectionFullExcelTable(records.filter((row) => ids.has(String(row.id))))
+      if (format === 'excel') {
+        downloadTextFile(
+          `bihar-ula-inspections-${stamp}.xls`,
+          tableToExcelHtml(full),
+          'application/vnd.ms-excel'
+        )
+        return
+      }
+      downloadTextFile(`bihar-ula-inspections-${stamp}.csv`, tableToCsv(full), 'text/csv;charset=utf-8')
       return
     }
     if (format === 'json') {
@@ -234,7 +264,6 @@ const BiharUlaInspectionDashboard = () => {
       )
       return
     }
-    downloadTextFile(`${base}.csv`, tableToCsv(table), 'text/csv;charset=utf-8')
   }
 
   return (
@@ -431,6 +460,8 @@ const BiharUlaInspectionDashboard = () => {
                             Open register
                           </button>
                         </div>
+                        <PagedTable items={filtered} resetKey={filtered.length}>
+                          {(rows) => (
                         <div className="table-responsive">
                           <table className="table bihar-amc-table mb-0">
                             <thead>
@@ -443,10 +474,10 @@ const BiharUlaInspectionDashboard = () => {
                               </tr>
                             </thead>
                             <tbody>
-                              {filtered.slice(0, 8).length === 0 ? (
+                              {rows.length === 0 ? (
                                 <tr><td colSpan={5}><div className="bihar-amc-empty">No inspections match these filters.</div></td></tr>
                               ) : (
-                                filtered.slice(0, 8).map((row) => (
+                                rows.map((row) => (
                                   <tr key={row.id} className="ula-clickable-row" onClick={() => navigate(`${pages.bihar.ulaInspectionDetails}?id=${row.id}`)}>
                                     <td>{formatDate(row.day)}</td>
                                     <td>
@@ -462,6 +493,8 @@ const BiharUlaInspectionDashboard = () => {
                             </tbody>
                           </table>
                         </div>
+                          )}
+                        </PagedTable>
                       </div>
                     </>
                   )}

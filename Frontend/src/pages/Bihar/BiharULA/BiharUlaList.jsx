@@ -38,6 +38,7 @@ import {
   ulaVisitsReadyForApproval,
 } from './ulaHelpers'
 import { userIsAdmin } from '../../../utils/userRoles'
+import { splitUlaCurrentAndRejected } from './ulaDashboardReports'
 import {
   AMC_DOC_APPROVAL,
   getAmcApprovalBadgeClass,
@@ -150,31 +151,36 @@ const BiharUlaList = () => {
     }
   }, [refreshKey])
 
+  const { current: currentRecords, rejected: rejectedRecords } = useMemo(
+    () => splitUlaCurrentAndRejected(records),
+    [records]
+  )
+
   const stats = useMemo(() => {
-    const total = records.length
-    const pendingApproval = records.filter(
+    const total = currentRecords.length
+    const pendingApproval = currentRecords.filter(
       (r) =>
         r.approvalStatus !== AMC_DOC_APPROVAL.APPROVED &&
         r.approvalStatus !== AMC_DOC_APPROVAL.REJECTED
     ).length
-    const secondComplete = records.filter((r) => r.visitsReady).length
-    const pendingSecond = records.filter((r) => r.secondVisitPending).length
-    const approved = records.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.APPROVED).length
-    const rejected = records.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.REJECTED).length
+    const secondComplete = currentRecords.filter((r) => r.visitsReady).length
+    const pendingSecond = currentRecords.filter((r) => r.secondVisitPending).length
+    const approved = currentRecords.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.APPROVED).length
+    const rejected = rejectedRecords.length
     return { total, pendingApproval, secondComplete, pendingSecond, approved, rejected }
-  }, [records])
+  }, [currentRecords, rejectedRecords])
 
   const districtOptions = useMemo(
     () =>
-      [...new Set(records.map((row) => String(row.district || '').trim()).filter(Boolean))].sort(
+      [...new Set(currentRecords.map((row) => String(row.district || '').trim()).filter(Boolean))].sort(
         (a, b) => a.localeCompare(b)
       ),
-    [records]
+    [currentRecords]
   )
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return records.filter((r) => {
+    return currentRecords.filter((r) => {
       if (
         approvalFilter === 'pending' &&
         (r.approvalStatus === AMC_DOC_APPROVAL.APPROVED ||
@@ -183,9 +189,6 @@ const BiharUlaList = () => {
         return false
       }
       if (approvalFilter === 'approved' && r.approvalStatus !== AMC_DOC_APPROVAL.APPROVED) {
-        return false
-      }
-      if (approvalFilter === 'rejected' && r.approvalStatus !== AMC_DOC_APPROVAL.REJECTED) {
         return false
       }
       if (visitFilter === 'second_pending' && !r.secondVisitPending) return false
@@ -208,7 +211,7 @@ const BiharUlaList = () => {
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [records, search, approvalFilter, visitFilter, districtFilter])
+  }, [currentRecords, search, approvalFilter, visitFilter, districtFilter])
 
   useEffect(() => {
     setCurrentPage(1)
@@ -334,6 +337,7 @@ const BiharUlaList = () => {
       'Longitude',
       'Status',
       'Approval',
+      'Times rejected',
       'Photos Count',
     ]
 
@@ -358,6 +362,7 @@ const BiharUlaList = () => {
             ? '1st complete'
             : 'Draft',
       getAmcApprovalLabel(r.approvalStatus),
+      r.timesRejected || 0,
       r.imagesCount,
     ])
 
@@ -444,14 +449,12 @@ const BiharUlaList = () => {
                     <div className="ula-stat-value text-success">{stats.approved}</div>
                     <div className="ula-stat-label">Approved</div>
                   </button>
-                  <button
-                    type="button"
-                    className={`ula-stat-card${approvalFilter === 'rejected' ? ' is-active' : ''}`}
-                    onClick={() => setApprovalFilter('rejected')}
+                  <div
+                    className="ula-stat-card"
                   >
                     <div className="ula-stat-value text-danger">{stats.rejected}</div>
-                    <div className="ula-stat-label">Rejected</div>
-                  </button>
+                    <div className="ula-stat-label">Times rejected</div>
+                  </div>
                   <button
                     type="button"
                     className={`ula-stat-card${approvalFilter === '' && !visitFilter && !districtFilter ? ' is-active' : ''}`}
@@ -462,7 +465,7 @@ const BiharUlaList = () => {
                     }}
                   >
                     <div className="ula-stat-value">{stats.total}</div>
-                    <div className="ula-stat-label">All records</div>
+                    <div className="ula-stat-label">Current sites</div>
                   </button>
                   <button
                     type="button"
@@ -499,8 +502,7 @@ const BiharUlaList = () => {
                     >
                       <option value="pending">Pending approval</option>
                       <option value="approved">Approved</option>
-                      <option value="rejected">Rejected</option>
-                      <option value="">All approvals</option>
+                      <option value="">Current sites</option>
                     </select>
                     <select
                       value={visitFilter}
@@ -582,6 +584,7 @@ const BiharUlaList = () => {
                         <th>Consumer (CA)</th>
                         <th>Location</th>
                         <th>Status</th>
+                        <th>Times rejected</th>
                         <th>Survey by (1st / 2nd)</th>
                         <th>Visit date & time</th>
                         <th>GPS</th>
@@ -598,14 +601,14 @@ const BiharUlaList = () => {
                     <tbody>
                       {loading && (
                         <tr>
-                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5 text-muted">
+                          <td colSpan={isAdmin ? 16 : 10} className="text-center py-5 text-muted">
                             Loading ULA records…
                           </td>
                         </tr>
                       )}
                       {!loading && paginatedRecords.length === 0 && (
                         <tr>
-                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5">
+                          <td colSpan={isAdmin ? 16 : 10} className="text-center py-5">
                             <div className="text-muted mb-2">
                               {records.length
                                 ? 'No records match these filters.'
@@ -672,6 +675,7 @@ const BiharUlaList = () => {
                                   ) : null}
                                 </div>
                               </td>
+                              <td>{row.timesRejected || 0}</td>
                               <td className="ula-surveyor-cell">
                                 <div className="ula-visit-datetime-line">
                                   <span className="ula-visit-datetime-label">1st:</span>{' '}

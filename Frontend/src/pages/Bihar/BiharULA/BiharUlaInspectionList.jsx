@@ -17,6 +17,7 @@ import {
 } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { downloadTextFile, tableToCsv, tableToExcelHtml } from './ulaDashboardReports'
+import { inspectionFullExcelTable } from './inspectionDashboardReports'
 import '../../../styles/bihar-ula.css'
 
 const PER_PAGE = 15
@@ -163,55 +164,17 @@ const BiharUlaInspectionList = () => {
       Swal.fire('Nothing to export', 'No inspections match these filters.', 'info')
       return
     }
-    const table = {
-      title: 'Bihar ULA site inspections',
-      headers: [
-        'CA number',
-        'Consumer',
-        'Mobile',
-        'District',
-        'Block',
-        'Panchayat',
-        'Village',
-        'Inspection date',
-        'Inspected by',
-        'Photos',
-        'Status',
-        'Approval remarks',
-        'Latitude',
-        'Longitude',
-      ],
-      rows: filteredRecords.map((row) => [
-        row.ca_no || '',
-        row.consumer_name || '',
-        row.mobile || '',
-        row.district || '',
-        row.block || '',
-        row.panchayat || '',
-        row.village || '',
-        formatDate(row.inspection_date),
-        row.user_name || '',
-        row.photo_count || 0,
-        getAmcApprovalLabel(row.approval_status),
-        row.approval_remarks || '',
-        row.latitude || '',
-        row.longitude || '',
-      ]),
-    }
     const stamp = new Date().toISOString().slice(0, 10)
+    const full = inspectionFullExcelTable(filteredRecords)
     if (format === 'excel') {
       downloadTextFile(
         `bihar-ula-inspections-${stamp}.xls`,
-        tableToExcelHtml(table),
+        tableToExcelHtml(full),
         'application/vnd.ms-excel'
       )
       return
     }
-    downloadTextFile(
-      `bihar-ula-inspections-${stamp}.csv`,
-      tableToCsv(table),
-      'text/csv;charset=utf-8'
-    )
+    downloadTextFile(`bihar-ula-inspections-${stamp}.csv`, tableToCsv(full), 'text/csv;charset=utf-8')
   }
 
   const patchStatus = (id, status, remarks) => {
