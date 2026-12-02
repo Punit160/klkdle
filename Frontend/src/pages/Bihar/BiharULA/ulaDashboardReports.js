@@ -15,7 +15,6 @@ export const ULA_REPORT_TABS = [
 
 export const ULA_VISIT_OPTIONS = [
   { value: '', label: 'All visit statuses' },
-  { value: 'incomplete', label: '1st visit incomplete' },
   { value: 'first_complete', label: '1st visit complete' },
   { value: 'second_pending', label: '2nd visit pending' },
   { value: 'complete_first', label: 'Complete on 1st visit' },
@@ -31,7 +30,6 @@ const GROUP_HEADERS = [
   '2nd visit complete',
   'Pending approval',
   'Approved',
-  'Times rejected',
 ]
 
 export const surveyDayKey = (value) => {
@@ -121,8 +119,8 @@ const addRowToBucket = (bucket, row) => {
 
   const status = Number(row.approvalStatus ?? 0)
   if (status === 1) bucket.approved += 1
-  else if (status !== 2) bucket.pending += 1
-  bucket.rejected += Number(row.timesRejected) || 0
+  else if (status === 2) bucket.rejected += 1
+  else bucket.pending += 1
 }
 
 export const groupUlaRows = (rows, labelOf) => {
@@ -219,6 +217,27 @@ export const filterUlaDashboardRows = (rows, filters) => {
   })
 }
 
+/** Every saved visit. A repeat survey of the same CA counts here and nowhere else. */
+export const countUlaVisitEvents = (rows) => {
+  let firstVisits = 0
+  let secondVisits = 0
+  rows.forEach((row) => {
+    firstVisits += 1
+    const secondDone =
+      row?.visitKey === 'complete_second' ||
+      row?.secondVisitComplete === true ||
+      row?.second_visit_complete === true ||
+      Boolean(row?.secondWorkDay) ||
+      Boolean(row?.secondVisitAt)
+    if (secondDone) secondVisits += 1
+  })
+  return { firstVisits, secondVisits, totalVisits: firstVisits + secondVisits }
+}
+
+/** One site per CA that an admin rejected and that has no newer survey. */
+export const adminRejectedUlaSites = (rows) =>
+  uniqueUlaReportSites(rows).filter((row) => row.outcome === 'rejected')
+
 export const summarizeUlaRows = (rows) => {
   const summary = blankBucket('All sites')
   rows.forEach((row) => addRowToBucket(summary, row))
@@ -243,7 +262,6 @@ const bucketCells = (row) => [
   row.completeSecond,
   row.pending,
   row.approved,
-  row.rejected,
 ]
 
 export const ulaCaKey = (row) => String(row?.caNumber || row?.ca_no || '').trim().toLowerCase()
@@ -440,7 +458,7 @@ export const reportTableFor = (reportId, rows) => {
   if (reportId === 'approval') {
     return {
       title: 'Approval report',
-      headers: ['CA number', 'CA name', 'District', 'Visit', 'Approval', 'Times rejected', 'Remarks', 'Approved by'],
+      headers: ['CA number', 'CA name', 'District', 'Visit', 'Approval', 'Remarks', 'Approved by'],
       rows: [...rows]
         .sort((a, b) => Number(a.approvalStatus) - Number(b.approvalStatus) || String(a.caNumber).localeCompare(String(b.caNumber)))
         .map((row) => [
@@ -449,7 +467,6 @@ export const reportTableFor = (reportId, rows) => {
           row.district,
           row.visitLabel,
           getAmcApprovalLabel(row.approvalStatus),
-          row.timesRejected || 0,
           row.approvalRemarks,
           row.approvalBy,
         ]),
@@ -472,7 +489,6 @@ export const reportTableFor = (reportId, rows) => {
       '2nd visit by',
       'Visit status',
       'Approval',
-      'Times rejected',
       'Remarks',
       'Decision by',
       'Photos',
@@ -496,7 +512,6 @@ export const reportTableFor = (reportId, rows) => {
       row.secondBy,
       row.visitLabel,
       getAmcApprovalLabel(row.approvalStatus),
-      row.timesRejected || 0,
       row.approvalRemarks,
       row.approvalBy,
       row.photos,

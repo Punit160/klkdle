@@ -38,7 +38,7 @@ import {
   ulaVisitsReadyForApproval,
 } from './ulaHelpers'
 import { userIsAdmin } from '../../../utils/userRoles'
-import { splitUlaCurrentAndRejected } from './ulaDashboardReports'
+import { adminRejectedUlaSites, countUlaVisitEvents, splitUlaCurrentAndRejected } from './ulaDashboardReports'
 import {
   AMC_DOC_APPROVAL,
   getAmcApprovalBadgeClass,
@@ -153,7 +153,7 @@ const BiharUlaList = () => {
     }
   }, [refreshKey])
 
-  const { current: currentRecords, rejected: rejectedRecords } = useMemo(
+  const { current: currentRecords } = useMemo(
     () => splitUlaCurrentAndRejected(records),
     [records]
   )
@@ -173,10 +173,12 @@ const BiharUlaList = () => {
     () => (dleFilter ? currentRecords.filter((row) => (row.dleName || 'Not assigned') === dleFilter) : currentRecords),
     [currentRecords, dleFilter]
   )
-  const dleRejected = useMemo(
-    () => (dleFilter ? rejectedRecords.filter((row) => (row.dleName || 'Not assigned') === dleFilter) : rejectedRecords),
-    [rejectedRecords, dleFilter]
+  const dleAll = useMemo(
+    () => (dleFilter ? records.filter((row) => (row.dleName || 'Not assigned') === dleFilter) : records),
+    [records, dleFilter]
   )
+  const visitCounts = useMemo(() => countUlaVisitEvents(dleAll), [dleAll])
+  const adminRejected = useMemo(() => adminRejectedUlaSites(dleAll), [dleAll])
 
   const stats = useMemo(() => {
     const total = dleScoped.length
@@ -185,28 +187,27 @@ const BiharUlaList = () => {
         r.approvalStatus !== AMC_DOC_APPROVAL.APPROVED &&
         r.approvalStatus !== AMC_DOC_APPROVAL.REJECTED
     ).length
-    const incomplete = dleScoped.filter((r) => !r.firstVisitComplete).length
     const firstComplete = dleScoped.filter((r) => r.firstVisitComplete).length
     const pendingSecond = dleScoped.filter((r) => r.secondVisitPending).length
     const completeFirst = dleScoped.filter((r) => r.visitsReady && !r.secondVisitComplete).length
     const completeSecond = dleScoped.filter((r) => r.secondVisitComplete).length
     const approved = dleScoped.filter((r) => r.approvalStatus === AMC_DOC_APPROVAL.APPROVED).length
-    const rejected = dleRejected.length
     return {
       total,
       pendingApproval,
-      incomplete,
       firstComplete,
       pendingSecond,
       completeFirst,
       completeSecond,
       firstVisits: total,
       secondVisits: completeSecond,
-      totalVisits: total + completeSecond,
+      totalVisits: visitCounts.totalVisits,
+      visitFirst: visitCounts.firstVisits,
+      visitSecond: visitCounts.secondVisits,
       approved,
-      rejected,
+      rejected: adminRejected.length,
     }
-  }, [dleScoped, dleRejected])
+  }, [dleScoped, visitCounts, adminRejected])
 
   const districtOptions = useMemo(
     () =>
@@ -218,7 +219,8 @@ const BiharUlaList = () => {
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return dleScoped.filter((r) => {
+    const source = approvalFilter === 'rejected' ? adminRejected : dleScoped
+    return source.filter((r) => {
       if (
         approvalFilter === 'pending' &&
         (r.approvalStatus === AMC_DOC_APPROVAL.APPROVED ||
@@ -229,9 +231,11 @@ const BiharUlaList = () => {
       if (approvalFilter === 'approved' && r.approvalStatus !== AMC_DOC_APPROVAL.APPROVED) {
         return false
       }
+      if (approvalFilter === 'rejected' && r.approvalStatus !== AMC_DOC_APPROVAL.REJECTED) {
+        return false
+      }
       if (visitFilter === 'second_pending' && !r.secondVisitPending) return false
       if (visitFilter === 'complete' && !r.visitsReady) return false
-      if (visitFilter === 'draft' && r.firstVisitComplete) return false
       if (visitFilter === 'first_complete' && !r.firstVisitComplete) return false
       if (visitFilter === 'complete_first' && !(r.visitsReady && !r.secondVisitComplete)) return false
       if (visitFilter === 'complete_second' && !r.secondVisitComplete) return false
@@ -252,7 +256,7 @@ const BiharUlaList = () => {
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [dleScoped, search, approvalFilter, visitFilter, districtFilter])
+  }, [dleScoped, adminRejected, search, approvalFilter, visitFilter, districtFilter])
 
   useEffect(() => {
     setCurrentPage(1)
@@ -379,7 +383,6 @@ const BiharUlaList = () => {
       'Longitude',
       'Status',
       'Approval',
-      'Times rejected',
       'Photos Count',
     ]
 
@@ -404,7 +407,6 @@ const BiharUlaList = () => {
             ? '1st complete'
             : 'Draft',
       getAmcApprovalLabel(r.approvalStatus),
-      r.timesRejected || 0,
       r.imagesCount,
     ])
 
@@ -482,7 +484,7 @@ const BiharUlaList = () => {
                   >
                     <div className="ula-stat-value">{stats.totalVisits}</div>
                     <div className="ula-stat-label">Total visits</div>
-                    <div className="fs-11 text-muted">{stats.firstVisits} first, {stats.secondVisits} second</div>
+                    <div className="fs-11 text-muted">{stats.visitFirst} first, {stats.visitSecond} second. A repeat visit is included here.</div>
                   </button>
                   <button
                     type="button"
@@ -502,14 +504,6 @@ const BiharUlaList = () => {
                   >
                     <div className="ula-stat-value text-success">{stats.secondVisits}</div>
                     <div className="ula-stat-label">2nd visits</div>
-                  </button>
-                  <button
-                    type="button"
-                    className={`ula-stat-card${visitFilter === 'draft' ? ' is-active' : ''}`}
-                    onClick={() => setVisitFilter('draft')}
-                  >
-                    <div className="ula-stat-value text-danger">{stats.incomplete}</div>
-                    <div className="ula-stat-label">1st visit incomplete</div>
                   </button>
                   <button
                     type="button"
@@ -565,11 +559,18 @@ const BiharUlaList = () => {
                     <div className="ula-stat-value text-success">{stats.approved}</div>
                     <div className="ula-stat-label">Approved</div>
                   </button>
-                  <div className="ula-stat-card">
+                  <button
+                    type="button"
+                    className={`ula-stat-card${approvalFilter === 'rejected' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setApprovalFilter('rejected')
+                      setVisitFilter('')
+                    }}
+                  >
                     <div className="ula-stat-value text-danger">{stats.rejected}</div>
                     <div className="ula-stat-label">Rejected</div>
-                    <div className="fs-11 text-muted">Times a site was rejected</div>
-                  </div>
+                    <div className="fs-11 text-muted">Rejected by admin</div>
+                  </button>
                   <button
                     type="button"
                     className={`ula-stat-card${approvalFilter === '' && !visitFilter && !districtFilter && !dleFilter ? ' is-active' : ''}`}
@@ -598,6 +599,7 @@ const BiharUlaList = () => {
                     >
                       <option value="pending">Pending approval</option>
                       <option value="approved">Approved</option>
+                      <option value="rejected">Rejected</option>
                       <option value="">Current sites</option>
                     </select>
                     <select
@@ -606,7 +608,6 @@ const BiharUlaList = () => {
                       aria-label="Filter by visit"
                     >
                       <option value="">All visits</option>
-                      <option value="draft">1st visit incomplete</option>
                       <option value="first_complete">1st visit complete</option>
                       <option value="second_pending">2nd visit pending</option>
                       <option value="complete_first">Complete on 1st visit</option>
@@ -698,7 +699,6 @@ const BiharUlaList = () => {
                         <th>Consumer (CA)</th>
                         <th>Location</th>
                         <th>Status</th>
-                        <th>Times rejected</th>
                         <th>Survey by (1st / 2nd)</th>
                         <th>Visit date & time</th>
                         <th>GPS</th>
@@ -715,14 +715,14 @@ const BiharUlaList = () => {
                     <tbody>
                       {loading && (
                         <tr>
-                          <td colSpan={isAdmin ? 16 : 10} className="text-center py-5 text-muted">
+                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5 text-muted">
                             Loading ULA records…
                           </td>
                         </tr>
                       )}
                       {!loading && paginatedRecords.length === 0 && (
                         <tr>
-                          <td colSpan={isAdmin ? 16 : 10} className="text-center py-5">
+                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5">
                             <div className="text-muted mb-2">
                               {records.length
                                 ? 'No records match these filters.'
@@ -789,7 +789,6 @@ const BiharUlaList = () => {
                                   ) : null}
                                 </div>
                               </td>
-                              <td>{row.timesRejected || 0}</td>
                               <td className="ula-surveyor-cell">
                                 <div className="ula-visit-datetime-line">
                                   <span className="ula-visit-datetime-label">1st:</span>{' '}
