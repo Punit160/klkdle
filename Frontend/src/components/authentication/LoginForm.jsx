@@ -30,14 +30,18 @@ const LoginForm = ({ registerPath, resetPath }) => {
         e.preventDefault()
         setError('')
 
-        if (!formData.email || !formData.password) {
-            setError('Please enter both email and password.')
+        const submitted = new FormData(e.currentTarget)
+        const email = String(submitted.get('email') || formData.email || '').trim()
+        const password = String(submitted.get('password') ?? formData.password ?? '')
+
+        if (!email || !password) {
+            setError('Email and password are required.')
             return
         }
 
         setLoading(true)
         try {
-            const data = await loginUser(formData.email, formData.password, loginType)
+            const data = await loginUser(email, password, loginType)
 
             if (data.success) {
                 saveAuthData(data.token, data.user)
@@ -100,8 +104,10 @@ const LoginForm = ({ registerPath, resetPath }) => {
             <form onSubmit={handleSubmit} className="w-100 mt-4 pt-2">
                 <div className="mb-4">
                     <input
-                        type="email"
+                        type="text"
                         name="email"
+                        inputMode="email"
+                        autoComplete="username"
                         className="form-control"
                         placeholder={loginType === 'vendor' ? 'Vendor Email or Username' : 'Email or Username'}
                         value={formData.email}

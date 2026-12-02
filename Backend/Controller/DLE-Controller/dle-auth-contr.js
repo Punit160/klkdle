@@ -174,10 +174,12 @@ export const registerUser = async (req, res) => {
 
 export const loginUser = async (req, res) => {
   try {
-    const email = String(req.body.email || "").trim().toLowerCase();
-    const password = String(req.body.password || "").trim();
+    const email = String(req.body?.email || req.body?.username || req.body?.user_name || "")
+      .trim()
+      .toLowerCase();
+    const password = req.body?.password == null ? "" : String(req.body.password);
 
-    if (!email || !password) {
+    if (!email || !password.trim()) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required",

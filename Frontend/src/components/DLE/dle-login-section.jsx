@@ -52,12 +52,22 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const submitted = new FormData(e.currentTarget);
+    const email = String(submitted.get("email") || formData.email || "").trim();
+    const password = String(submitted.get("password") ?? formData.password ?? "");
+
+    if (!email || !password) {
+      setError("Email and password are required.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await localApi.post(app.auth.login, {
-        email: formData.email.trim(),
-        password: formData.password,
+        email,
+        password,
       });
 
       if (response.data.success) {
@@ -65,7 +75,7 @@ const Login = () => {
         saveAuthData(response.data.token, user);
 
         if (formData.rememberMe) {
-          localStorage.setItem(REMEMBER_EMAIL_KEY, formData.email.trim());
+          localStorage.setItem(REMEMBER_EMAIL_KEY, email);
         } else {
           localStorage.removeItem(REMEMBER_EMAIL_KEY);
         }
@@ -206,8 +216,9 @@ const Login = () => {
 
                   <input
                     id="email"
-                    type="email"
+                    type="text"
                     name="email"
+                    inputMode="email"
                     placeholder="Enter your email"
                     value={formData.email}
                     onChange={handleChange}
