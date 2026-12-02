@@ -67,12 +67,16 @@ const Login = () => {
     try {
       const response = await localApi.post(app.auth.login, {
         email,
+        username: email,
         password,
       });
 
-      if (response.data.success) {
-        const user = response.data.user;
-        saveAuthData(response.data.token, user);
+      const data = response.data || {};
+      const token = data.token || data.accessToken || data.data?.token;
+      const user = data.user || data.data?.user;
+
+      if (data.success || token) {
+        saveAuthData(token, user);
 
         if (formData.rememberMe) {
           localStorage.setItem(REMEMBER_EMAIL_KEY, email);

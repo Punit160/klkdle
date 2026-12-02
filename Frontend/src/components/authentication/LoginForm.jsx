@@ -43,8 +43,11 @@ const LoginForm = ({ registerPath, resetPath }) => {
         try {
             const data = await loginUser(email, password, loginType)
 
-            if (data.success) {
-                saveAuthData(data.token, data.user)
+            const token = data.token || data.accessToken || data.data?.token
+            const user = data.user || data.data?.user
+
+            if (data.success || token) {
+                saveAuthData(token, user)
            navigate(pages.dashboard, { replace: true })
             } else {
                 setError(data.message || 'Login failed. Please try again.')
