@@ -1,0 +1,32 @@
+.file-zip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.file-zip-pill.is-ready {
+  background: rgba(28, 187, 140, 0.12);
+  color: #0d9668;
+  border-color: rgba(28, 187, 140, 0.28);
+}
+
+.file-zip-pill.is-ready:hover,
+.file-zip-pill.is-ready:focus {
+  background: rgba(28, 187, 140, 0.2);
+  color: #0d9668;
+}
+
+.file-zip-pill:disabled {
+  cursor: default;
+  opacity: 0.7;
+}

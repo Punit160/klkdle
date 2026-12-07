@@ -11,7 +11,8 @@ import {
 import { resolveJwtUserId } from "../../../Utils/requestUser.js";
 import { attachUlaPaymentFields } from "./bihar-ula-payment-controller.js";
 import { findUserById } from "../../../Model/DLE-Model/dle-user-model.js";
-import { USER_ROLE_VLE, isUserMasterAdmin } from "../../../Utils/userRoles.js";
+import { USER_ROLE_VLE, requestSeesAllPortalData } from "../../../Utils/userRoles.js";
+import { applyPortalAccess } from "../../../Middleware/requirePortalPermission.js";
 import {
   AMC_DOC_APPROVAL,
   buildAmcApprovalUpdateData,
@@ -351,13 +352,8 @@ const resolveUserCompanyFromDb = async (userId) => {
 };
 
 const requesterIsAdmin = async (req) => {
-  if (req.user?.role != null && req.user.role !== "") {
-    return isUserMasterAdmin({ role: req.user.role });
-  }
-  const userId = resolveJwtUserId(req);
-  if (!userId) return false;
-  const user = await findUserById(userId);
-  return isUserMasterAdmin(user);
+  if (!req.portalAccessReady) await applyPortalAccess(req);
+  return requestSeesAllPortalData(req);
 };
 
 /** Owner, same company, admin, or any ULA user when 2nd visit is pending (team completion). */

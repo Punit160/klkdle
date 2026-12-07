@@ -3,7 +3,7 @@ import {
   findAttendanceByUserAndDate,
 } from "../Model/DLE-Model/attendance-model.js";
 import { getISTDateString } from "../Utils/attendance-utils.js";
-import { USER_ROLE_ADMIN } from "../Utils/userRoles.js";
+import { isUserMasterAdmin } from "../Utils/userRoles.js";
 
 /** Field work (Bihar / UP modules) allowed only while user is punched in today. */
 export const requireActivePunchIn = async (req, res, next) => {
@@ -16,7 +16,7 @@ export const requireActivePunchIn = async (req, res, next) => {
       });
     }
 
-    if (Number(req.user?.role) === USER_ROLE_ADMIN) {
+    if (isUserMasterAdmin(req.user) || req.portalSkipsPunchIn) {
       return next();
     }
 
@@ -29,7 +29,7 @@ export const requireActivePunchIn = async (req, res, next) => {
         success: false,
         code: "PUNCH_IN_REQUIRED",
         message:
-          "Please punch in from the dashboard before using Bihar or UP modules.",
+          "Please punch in from the dashboard before using field modules.",
       });
     }
 

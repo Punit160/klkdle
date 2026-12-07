@@ -11,6 +11,7 @@ import {
   requireSslAmcAdd,
   requireSslAmcRead,
 } from '../../../Middleware/portalModulePermission.js'
+import { downloadSslDocumentsZip } from '../../../Utils/sslDocumentZip.js'
 
 const router = express.Router()
 
@@ -21,6 +22,7 @@ router.post('/create', upAdd, ...upAmcUpload, createAmcDocument)
 router.post('/store', upAdd, ...upAmcUpload, createAmcDocument)
 router.post('/update', upAdd, ...upAmcUpload, updateAmcDocument)
 
+router.get('/download-documents', upRead, downloadSslDocumentsZip('up'))
 router.get('/get', upRead, getAmcDocuments)
 router.get('/view', upRead, getAmcDocuments)
 router.get('/dashboard/district', upRead, getAllDistricts)

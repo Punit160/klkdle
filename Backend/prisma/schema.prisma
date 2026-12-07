@@ -58,6 +58,7 @@ model PortalRole {
   company_id  String    @db.VarChar(100)
   name        String    @db.VarChar(100)
   description String?   @db.VarChar(255)
+  role_kind   String    @default("dle") @db.VarChar(20)
   created_at  DateTime? @default(now()) @db.Timestamp(0)
   updated_at  DateTime? @default(now()) @db.Timestamp(0)
   permissions PortalRolePermission[]
@@ -629,4 +630,58 @@ model UpOngridAmc {
   @@index([created_at], map: "up_on_grid_amcs_created_at_idx")
   @@index([user_id, created_at], map: "up_on_grid_amcs_user_created_idx")
   @@map("up_on_grid_amcs")
+}
+
+model JammuSrtSurvey {
+  id                   BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  company_id           String    @db.VarChar(100)
+  user_id              String?   @db.VarChar(50)
+  surveyed_by          String?   @db.VarChar(255)
+  survey_kind          String    @db.VarChar(10)
+  external_site_id     String?   @db.VarChar(100)
+  site_code            String?   @db.VarChar(100)
+  site_name            String    @db.VarChar(255)
+  district             String?   @db.VarChar(255)
+  block                String?   @db.VarChar(255)
+  village              String?   @db.VarChar(255)
+  address              String?   @db.Text
+  capacity             String?   @db.VarChar(50)
+  vendor_name          String?   @db.VarChar(255)
+  installation_date    String?   @db.VarChar(50)
+  caretaker_name       String    @db.VarChar(255)
+  caretaker_phone      String    @db.VarChar(20)
+  consumer_number      String?   @db.VarChar(100)
+  consumer_unavailable Int       @default(0) @db.TinyInt
+  meter_type           String    @db.VarChar(20)
+  meter_absent_reason  String?   @db.VarChar(255)
+  sanctioned_load      String?   @db.VarChar(50)
+  load_unavailable     Int       @default(0) @db.TinyInt
+  bill_available       Int       @default(0) @db.TinyInt
+  bill_absent_reason   String?   @db.VarChar(255)
+  checklist            String    @db.LongText
+  site_snapshot        String?   @db.LongText
+  panel_stand          String?   @db.VarChar(500)
+  panel_stand_extra    String?   @db.VarChar(500)
+  inverter_boxes       String?   @db.VarChar(500)
+  inverter_boxes_extra String?   @db.VarChar(500)
+  earthing             String?   @db.VarChar(500)
+  fire_safety          String?   @db.VarChar(500)
+  meter_photo          String?   @db.VarChar(500)
+  bill_photo           String?   @db.VarChar(500)
+  selfie               String?   @db.VarChar(500)
+  latitude             String?   @db.VarChar(50)
+  longitude            String?   @db.VarChar(50)
+  approval_status      Int       @default(0) @db.TinyInt
+  approval_date        DateTime? @db.Timestamp(0)
+  approval_remarks     String?   @db.Text
+  approval_by          String?   @db.VarChar(255)
+  created_at           DateTime? @default(now()) @db.Timestamp(0)
+  updated_at           DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([company_id], map: "jammu_srt_surveys_company_idx")
+  @@index([user_id], map: "jammu_srt_surveys_user_idx")
+  @@index([survey_kind], map: "jammu_srt_surveys_kind_idx")
+  @@index([external_site_id], map: "jammu_srt_surveys_site_idx")
+  @@index([approval_status], map: "jammu_srt_surveys_approval_idx")
+  @@map("jammu_srt_surveys")
 }

@@ -14,13 +14,14 @@ import 'sweetalert2/dist/sweetalert2.min.css'
 import PageHeader from '@/components/shared/pageHeader/PageHeader'
 import { api, pages } from '../../../api/routes'
 import localApi from '../../../api/localApi'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userCanManageAllWork, userSeesAllPortalData } from '../../../utils/userRoles'
 import {
   AMC_DOC_APPROVAL,
   getAmcApprovalBadgeClass,
   getAmcApprovalLabel,
 } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
+import { downloadApiZip } from '../../../utils/downloadZip'
 import { buildMapsUrl } from './ulaHelpers'
 import UlaPhotoLightbox from './UlaPhotoLightbox'
 import '../../../styles/bihar-ula.css'
@@ -75,7 +76,8 @@ const BiharUlaInspectionDetails = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const id = searchParams.get('id')
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
+  const canManageAll = userCanManageAllWork()
   const [record, setRecord] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -85,6 +87,7 @@ const BiharUlaInspectionDetails = () => {
   const [rejectRemarks, setRejectRemarks] = useState('')
   const [rejectRemarksError, setRejectRemarksError] = useState('')
   const [photo, setPhoto] = useState(null)
+  const [zipBusy, setZipBusy] = useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -204,12 +207,30 @@ const BiharUlaInspectionDetails = () => {
                     <span className="ula-detail-chip">
                       <FiCamera size={12} /> {record.photo_count || 0} photos
                     </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      disabled={!record.photo_count || zipBusy}
+                      onClick={async () => {
+                        setZipBusy(true)
+                        setError('')
+                        try {
+                          await downloadApiZip(api.biharUla.inspectionImagesZip(record.id), `${record.ca_no || record.id}.zip`)
+                        } catch (err) {
+                          setError(getApiErrorMessage(err, 'Could not download the inspection photos.'))
+                        } finally {
+                          setZipBusy(false)
+                        }
+                      }}
+                    >
+                      {zipBusy ? 'Preparing ZIP…' : 'Download photos'}
+                    </button>
                     <span className={`badge ${getAmcApprovalBadgeClass(status)}`}>
                       {getAmcApprovalLabel(status)}
                     </span>
                   </div>
                 </div>
-                {isAdmin ? (
+                {canManageAll ? (
                   <div className="ula-decision">
                     {status === AMC_DOC_APPROVAL.APPROVED ? (
                       <span className="ula-decision-state ula-decision-state--approved">Approved</span>
@@ -355,7 +376,7 @@ const BiharUlaInspectionDetails = () => {
         downloadPrefix={record?.ca_no || 'inspection'}
       />
 
-      {isAdmin && rejectOpen ? (
+      {canManageAll && rejectOpen ? (
         <>
           <div className="modal-backdrop fade show" style={{ zIndex: 100000 }} />
           <div className="modal fade show d-block" style={{ zIndex: 100001 }} role="dialog">

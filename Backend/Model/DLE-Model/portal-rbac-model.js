@@ -3,6 +3,8 @@ import { USER_ROLE_DLE, USER_ROLE_VLE } from "../../Utils/userRoles.js";
 import {
   PORTAL_PERMISSION_CATALOG,
   PORTAL_SUPER_PERMISSION,
+  isPortalViewPermissionKey,
+  normalizePortalRoleKind,
   roleHasSoftwareRestrictedPermissions,
 } from "../../Utils/portalPermissionCatalog.js";
 
@@ -112,6 +114,7 @@ export const listPortalRolesByCompany = async (companyId) => {
     company_id: role.company_id,
     name: role.name,
     description: role.description,
+    role_kind: normalizePortalRoleKind(role.role_kind),
     user_count: role._count.users,
     permission_keys: role.permissions.map((link) => link.permission.key),
     permissions: role.permissions.map((link) => ({
@@ -125,7 +128,7 @@ export const listPortalRolesByCompany = async (companyId) => {
   }));
 };
 
-export const createPortalRole = async ({ companyId, name, description, permissionKeys }) => {
+export const createPortalRole = async ({ companyId, name, description, roleKind, permissionKeys }) => {
   const permissionRows = await resolvePortalPermissionRows(permissionKeys);
 
   const role = await prisma.portalRole.create({
@@ -133,6 +136,7 @@ export const createPortalRole = async ({ companyId, name, description, permissio
       company_id: String(companyId),
       name: String(name).trim(),
       description: description?.trim() || null,
+      role_kind: normalizePortalRoleKind(roleKind),
       permissions: {
         create: permissionRows.map((p) => ({
           permission_id: p.id,
@@ -147,7 +151,7 @@ export const createPortalRole = async ({ companyId, name, description, permissio
   return role;
 };
 
-export const updatePortalRole = async (roleId, { name, description, permissionKeys }) => {
+export const updatePortalRole = async (roleId, { name, description, roleKind, permissionKeys }) => {
   const permissionRows = await resolvePortalPermissionRows(permissionKeys);
 
   await prisma.portalRolePermission.deleteMany({
@@ -159,6 +163,7 @@ export const updatePortalRole = async (roleId, { name, description, permissionKe
     data: {
       name: name != null ? String(name).trim() : undefined,
       description: description !== undefined ? description?.trim() || null : undefined,
+      role_kind: roleKind !== undefined ? normalizePortalRoleKind(roleKind) : undefined,
       updated_at: new Date(),
       permissions: {
         create: permissionRows.map((p) => ({
@@ -366,15 +371,22 @@ export const setUserPortalRoles = async (userId, companyId, roleIds) => {
   return getUserPortalRoleAssignments(userId, companyId);
 };
 
-export const getUserPermissionKeys = async (userId, companyId) => {
-  if (!userId) return [];
+export const getUserPortalAccess = async (userId, companyId) => {
+  const empty = {
+    keys: [],
+    kinds: [],
+    seesAll: false,
+    canManageAll: false,
+    skipsPunchIn: false,
+  };
+  if (!userId) return empty;
 
   let subjectId = String(userId);
   let subjectCompanyId = companyId ? String(companyId) : "";
 
   const user = await prisma.user.findUnique({
     where: { id: BigInt(userId) },
-    select: { role: true, parent_user_id: true },
+    select: { role: true, parent_user_id: true, company_id: true },
   });
   if (Number(user?.role) === USER_ROLE_VLE && user.parent_user_id) {
     const parent = await prisma.user.findUnique({
@@ -388,9 +400,7 @@ export const getUserPermissionKeys = async (userId, companyId) => {
   }
 
   const where = { user_id: BigInt(subjectId) };
-  if (subjectCompanyId) {
-    where.company_id = subjectCompanyId;
-  }
+  if (subjectCompanyId) where.company_id = subjectCompanyId;
 
   const links = await prisma.userPortalRole.findMany({
     where,
@@ -404,12 +414,33 @@ export const getUserPermissionKeys = async (userId, companyId) => {
   });
 
   const keys = new Set();
+  const kinds = new Set();
   links.forEach((link) => {
-    link.role.permissions.forEach((p) => keys.add(p.permission.key));
+    const kind = normalizePortalRoleKind(link.role?.role_kind);
+    kinds.add(kind);
+    link.role.permissions.forEach((item) => {
+      const key = item.permission.key;
+      if (kind === "viewer" && !isPortalViewPermissionKey(key)) return;
+      keys.add(key);
+    });
   });
 
-  return [...keys];
+  const kindList = [...kinds];
+  const hasManager = kindList.includes("manager");
+  const hasViewer = kindList.includes("viewer");
+  const hasDle = kindList.includes("dle");
+
+  return {
+    keys: [...keys],
+    kinds: kindList,
+    seesAll: hasManager || hasViewer,
+    canManageAll: hasManager,
+    skipsPunchIn: (hasManager || hasViewer) && !hasDle,
+  };
 };
+
+export const getUserPermissionKeys = async (userId, companyId) =>
+  (await getUserPortalAccess(userId, companyId)).keys;
 
 export const userHasPortalPermission = (permissionKeys, requiredKey) => {
   if (!requiredKey) return true;

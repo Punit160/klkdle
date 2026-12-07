@@ -10,3 +10,9 @@ export const isUserMasterAdmin = (user) =>
 
 export const isDleUser = (user) =>
   Number(user?.role ?? USER_ROLE_DEFAULT) === USER_ROLE_DLE;
+
+export const requestSeesAllPortalData = (req) =>
+  isUserMasterAdmin(req?.user) || Boolean(req?.portalSeesAllData);
+
+export const requestCanManageAllWork = (req) =>
+  isUserMasterAdmin(req?.user) || (req?.portalRoleKinds || []).includes("manager");

@@ -20,7 +20,7 @@ import externalApi from '../../api/externalApi'
 import localApi from '../../api/localApi'
 import { app, external, pages } from '../../api/routes'
 import { getCompanyId, getUser } from '../../utils/auth'
-import { userIsAdmin } from '../../utils/userRoles'
+import { userCanManageAllWork } from '../../utils/userRoles'
 import {
     areCoordinatesNear,
     captureCurrentLocation,
@@ -808,7 +808,7 @@ const LightAmcForm = ({ region = 'bihar' }) => {
         setAmcCoords(null)
         setLatitudeInput('')
         setLongitudeInput('')
-        setAmcTime(userIsAdmin() ? nowTimeValue() : '')
+        setAmcTime(userCanManageAllWork() ? nowTimeValue() : '')
         setLocationSource('gps')
         setDateTimeSource('manual')
         setPhotoSource('camera')
@@ -839,7 +839,7 @@ const LightAmcForm = ({ region = 'bihar' }) => {
             .then((coords) => {
                 if (cancelled || locationEditedRef.current) return
                 setAmcCoords(coords)
-                if (upStyle && userIsAdmin()) {
+                if (upStyle && userCanManageAllWork()) {
                     setLatitudeInput(coords.latitude)
                     setLongitudeInput(coords.longitude)
                 }
@@ -858,7 +858,7 @@ const LightAmcForm = ({ region = 'bihar' }) => {
 
     useEffect(() => {
         if (!editId) return undefined
-        if (!userIsAdmin()) {
+        if (!userCanManageAllWork()) {
             setSubmitError('Only an admin can edit an AMC visit.')
             return undefined
         }
@@ -1008,7 +1008,7 @@ const LightAmcForm = ({ region = 'bihar' }) => {
         ? uidInput.trim()
         : String(lightInfo?.uid || selectedLight?.site?.uid || '').trim()
     const savedFinancialYear = financialYearLabel(amcDate)
-    const adminChoices = userIsAdmin()
+    const adminChoices = userCanManageAllWork()
     const photoPreview = (file, storedPath) => (!file && storedPath ? resolveUploadUrl(storedPath) : '')
 
     const applyAdminLatitude = (value) => {

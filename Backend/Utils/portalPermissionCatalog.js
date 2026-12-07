@@ -296,6 +296,30 @@ export const PORTAL_PERMISSION_CATALOG = [
 
   },
 
+  {
+
+    key: "portal.jammu.srt.read",
+
+    label: "Jammu SRT — view",
+
+    module: "jammu_srt",
+
+    description: "View Jammu SRT pre and post surveys.",
+
+  },
+
+  {
+
+    key: "portal.jammu.srt.add",
+
+    label: "Jammu SRT — add",
+
+    module: "jammu_srt",
+
+    description: "Do a Jammu SRT pre survey or post survey.",
+
+  },
+
 ];
 
 
@@ -323,6 +347,15 @@ export const isPortalSoftwareRestrictedPermission = (key) =>
 
 export const filterAssignablePortalPermissionKeys = (keys) =>
   (keys || []).filter((k) => !isPortalSoftwareRestrictedPermission(k));
+
+export const isPortalViewPermissionKey = (key) =>
+  /\.(read|dashboard)$/.test(String(key || ""));
+
+export const normalizePortalRoleKind = (value) => {
+  const kind = String(value || "").trim().toLowerCase();
+  if (kind === "manager" || kind === "viewer") return kind;
+  return "dle";
+};
 
 export const roleHasSoftwareRestrictedPermissions = (permissionKeys) =>
   (permissionKeys || []).some(isPortalSoftwareRestrictedPermission);

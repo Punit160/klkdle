@@ -3,7 +3,7 @@ import { FiChevronLeft, FiChevronRight, FiClock, FiEye, FiLogIn, FiLogOut, FiMap
 import PageHeader from '@/components/shared/pageHeader/PageHeader'
 import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
-import { userIsAdmin } from '../../utils/userRoles'
+import { userSeesAllPortalData } from '../../utils/userRoles'
 import { formatAttendanceDate, formatAttendanceTime, formatCoords, MONTH_NAMES } from '../../utils/attendanceFormat'
 import '../../styles/DLE/daily-work-report.css'
 
@@ -151,7 +151,7 @@ const blankUser = (person) => ({
 })
 
 const DailyWorkReport = () => {
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
   const [month, setMonth] = useState(currentMonth)
   const monthParts = month.split('-').map(Number)
   const year = monthParts[0]

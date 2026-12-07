@@ -4,8 +4,10 @@ import { resolveStoredFileUrl } from "../../../Utils/publicUrl.js";
 import { R2_PREFIX } from "../../../Utils/r2ObjectPrefixes.js";
 import { resolveJwtUserId } from "../../../Utils/requestUser.js";
 import { AMC_DOC_APPROVAL, buildAmcApprovalUpdateData } from "../../../Utils/amcApproval.js";
-import { isUserMasterAdmin } from "../../../Utils/userRoles.js";
+import { applyPortalAccess } from "../../../Middleware/requirePortalPermission.js";
+import { requestSeesAllPortalData } from "../../../Utils/userRoles.js";
 import { findUserById } from "../../../Model/DLE-Model/dle-user-model.js";
+import { safeZipBase, sendStoredFilesZip, storedFileEntry } from "../../../Utils/sendStoredZip.js";
 
 const OK_PENDING = ["OK", "NOT OK", "PENDING"];
 
@@ -60,13 +62,8 @@ const siteVisitsAreComplete = (row) => {
 };
 
 const requesterIsAdmin = async (req) => {
-  if (req.user?.role != null && req.user.role !== "") {
-    return isUserMasterAdmin({ role: req.user.role });
-  }
-  const userId = resolveJwtUserId(req);
-  if (!userId) return false;
-  const user = await findUserById(userId);
-  return isUserMasterAdmin(user);
+  if (!req.portalAccessReady) await applyPortalAccess(req);
+  return requestSeesAllPortalData(req);
 };
 
 const companyIdOf = (req) =>
@@ -548,5 +545,35 @@ export const updateBiharUlaInspectionApproval = async (req, res) => {
       success: false,
       message: error.message || "Could not update this site inspection.",
     });
+  }
+};
+
+export const downloadBiharUlaInspectionImagesZip = async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(id)) {
+      return res.status(422).json({ success: false, message: "Valid inspection id is required." });
+    }
+    const row = await prisma.biharUlaSiteInspection.findUnique({ where: { id: BigInt(id) } });
+    if (!row || !canReadInspection(req, row)) {
+      return res.status(404).json({ success: false, message: "Site inspection not found." });
+    }
+    const answers = parseAnswers(row.answers);
+    const files = ULA_INSPECTION_ITEMS.map((item) =>
+      storedFileEntry(answers[item.key]?.photo, item.key)
+    ).filter(Boolean);
+    return sendStoredFilesZip(res, {
+      filename: `${safeZipBase(row.ca_no, "inspection")}.zip`,
+      files,
+      emptyMessage: "No photos found for this inspection.",
+    });
+  } catch (error) {
+    console.error("BIHAR ULA INSPECTION ZIP ERROR:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: "Could not download the inspection photos.",
+      });
+    }
   }
 };

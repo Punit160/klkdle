@@ -13,7 +13,7 @@ import PageHeader from '@/components/shared/pageHeader/PageHeader'
 import Pagination from '@/components/shared/Pagination'
 import { api, pages } from '../../../api/routes'
 import localApi from '../../../api/localApi'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userSeesAllPortalData } from '../../../utils/userRoles'
 import { AMC_DOC_APPROVAL, getAmcApprovalLabel } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { downloadTextFile, slugFilePart, tableToCsv, tableToExcelHtml } from './ulaDashboardReports'
@@ -131,7 +131,7 @@ const ReportTable = ({ table }) => {
 
 const BiharUlaInspectionDashboard = () => {
   const navigate = useNavigate()
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

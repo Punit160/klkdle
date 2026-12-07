@@ -11,6 +11,7 @@ import {
   getLightAmcs,
   getLightAmcsInPeriod,
   getRecentLightAmcs,
+  downloadLightAmcImages,
   storeLightAmc,
 } from "../../Controller/DLE-Controller/light-amc-controller.js";
 import {
@@ -41,6 +42,7 @@ router.patch("/update/:id", requireLightAmcAdd, lightAmcUpload, updateLightAmcRe
 router.get("/import-template", requireLightAmcAdd, downloadLightAmcTemplate);
 router.post("/import", requireLightAmcAdd, readExcelUpload, importLightAmcs);
 
+router.get("/download-images/:id", requireLightAmcRead, downloadLightAmcImages);
 router.get("/get", requireLightAmcRead, getLightAmcs);
 router.get("/recent-done", requireLightAmcRead, getRecentLightAmcs);
 router.get("/period-status", requireLightAmcRead, getLightAmcsInPeriod);

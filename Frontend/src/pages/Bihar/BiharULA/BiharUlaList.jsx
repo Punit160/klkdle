@@ -37,7 +37,7 @@ import {
   ulaSolarMeterOnFirstVisit,
   ulaVisitsReadyForApproval,
 } from './ulaHelpers'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userCanManageAllWork, userSeesAllPortalData } from '../../../utils/userRoles'
 import { splitUlaCurrentAndRejected, summarizeSimpleUlaVisits, ulaRepeatVisitCount, ulaSimpleVisit, ulaVisitCompleteNote } from './ulaDashboardReports'
 import {
   AMC_DOC_APPROVAL,
@@ -75,7 +75,8 @@ const BiharUlaList = () => {
   const [rejectTarget, setRejectTarget] = useState(null)
   const [rejectRemarks, setRejectRemarks] = useState('')
   const [rejectRemarksError, setRejectRemarksError] = useState('')
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
+  const canManageAll = userCanManageAllWork()
 
   useEffect(() => {
     let cancelled = false
@@ -631,20 +632,20 @@ const BiharUlaList = () => {
                         {isAdmin ? <th>Pending</th> : null}
                         {isAdmin ? <th>Expense</th> : null}
                         <th className="ula-view-col">View</th>
-                        {isAdmin ? <th className="ula-actions-col">Actions</th> : null}
+                        {canManageAll ? <th className="ula-actions-col">Actions</th> : null}
                       </tr>
                     </thead>
                     <tbody>
                       {loading && (
                         <tr>
-                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5 text-muted">
+                          <td colSpan={isAdmin ? (canManageAll ? 15 : 14) : 9} className="text-center py-5 text-muted">
                             Loading ULA records…
                           </td>
                         </tr>
                       )}
                       {!loading && paginatedRecords.length === 0 && (
                         <tr>
-                          <td colSpan={isAdmin ? 15 : 9} className="text-center py-5">
+                          <td colSpan={isAdmin ? (canManageAll ? 15 : 14) : 9} className="text-center py-5">
                             <div className="text-muted mb-2">
                               {records.length
                                 ? 'No records match these filters.'
@@ -856,7 +857,7 @@ const BiharUlaList = () => {
                                   <span>View</span>
                                 </button>
                               </td>
-                              {isAdmin ? (
+                              {canManageAll ? (
                                 <td className="ula-actions-col">
                                   <div className="ula-decision">
                                     {row.approvalStatus === AMC_DOC_APPROVAL.APPROVED ? (

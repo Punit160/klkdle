@@ -19,7 +19,7 @@ import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
 import { getCompanyId } from '../../utils/auth'
 import { getSslAmcConfig } from '../../utils/sslAmcConfig'
-import { userIsAdmin } from '../../utils/userRoles'
+import { userSeesAllPortalData } from '../../utils/userRoles'
 import { rowsForAmcRegion } from '../../utils/lightAmcRows'
 import '../../styles/Bihar/bihar-ssl-amc-dashboard.css'
 
@@ -379,7 +379,7 @@ const SslAmcDashboard = ({ region = 'bihar' }) => {
   const [dataScope, setDataScope] = useState('mine')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true)

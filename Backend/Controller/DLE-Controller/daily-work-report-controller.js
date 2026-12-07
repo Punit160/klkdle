@@ -1,6 +1,7 @@
 import prisma from "../../Config/Prisma.js";
 import { istDateToUTCDate, getISTDateString } from "../../Utils/attendance-utils.js";
-import { isUserMasterAdmin } from "../../Utils/userRoles.js";
+import { applyPortalAccess } from "../../Middleware/requirePortalPermission.js";
+import { requestSeesAllPortalData } from "../../Utils/userRoles.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -94,7 +95,8 @@ export const getDailyWorkReport = async (req, res) => {
     }
 
     const companyView = Boolean(portalCompanyId);
-    const adminView = companyView || isUserMasterAdmin(req.user);
+    await applyPortalAccess(req);
+    const adminView = companyView || requestSeesAllPortalData(req);
     const requestedUser = String(req.query.user_id || "").trim();
     const wantsAllUsers = !requestedUser || requestedUser === "all";
     const targetUserId = adminView ? (wantsAllUsers ? "" : requestedUser) : viewerId;

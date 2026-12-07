@@ -30,6 +30,7 @@ const MODULE_LABELS = {
   up_offgrid_amc: 'UP off grid AMC',
   up_ongrid_amc: 'UP on grid AMC',
   bihar_ula: 'Bihar ULA',
+  jammu_srt: 'Jammu SRT',
   vle: 'VLE team',
   other: 'Other',
 }
@@ -51,6 +52,29 @@ const groupByModule = (permissions) => {
   })
   return map
 }
+
+const ROLE_KIND_OPTIONS = [
+  {
+    value: 'dle',
+    label: 'DLE',
+    hint: 'Does the selected module work on their own sites.',
+  },
+  {
+    value: 'manager',
+    label: 'Manager',
+    hint: 'Manages all working in the selected modules.',
+  },
+  {
+    value: 'viewer',
+    label: 'Viewer',
+    hint: 'Can only view data in the selected modules.',
+  },
+]
+
+const isViewPermission = (key) => /\.(read|dashboard)$/.test(String(key || ''))
+
+const roleKindLabel = (kind) =>
+  ROLE_KIND_OPTIONS.find((item) => item.value === kind)?.label || 'DLE'
 
 const permKeysEqual = (a, b) => {
   const sa = [...(a || [])].sort().join('|')
@@ -80,9 +104,13 @@ const PortalAccessAdmin = () => {
       .then((res) => {
         if (cancelled) return
         const keys = res.data?.data?.permission_keys || []
+        const kinds = res.data?.data?.role_kinds || []
         const current = getUser() || {}
-        if (!permKeysEqual(keys, getUserPortalPermissions(current))) {
-          saveAuthData(token, { ...current, portal_permissions: keys })
+        if (
+          !permKeysEqual(keys, getUserPortalPermissions(current)) ||
+          !permKeysEqual(kinds, current.portal_role_kinds || [])
+        ) {
+          saveAuthData(token, { ...current, portal_permissions: keys, portal_role_kinds: kinds })
         }
       })
       .catch(() => {})
@@ -107,6 +135,7 @@ const PortalAccessAdmin = () => {
   const [companyUsers, setCompanyUsers] = useState([])
   const [selectedRoleId, setSelectedRoleId] = useState('')
   const [roleName, setRoleName] = useState('')
+  const [roleKind, setRoleKind] = useState('dle')
   const [roleDescription, setRoleDescription] = useState('')
   const [selectedPermKeys, setSelectedPermKeys] = useState([])
   const [assignMode, setAssignMode] = useState('by-role')
@@ -143,7 +172,12 @@ const PortalAccessAdmin = () => {
     return `${u.name} · ${state} (${u.email})`
   }
 
-  const permGroups = useMemo(() => groupByModule(permissions), [permissions])
+  const visiblePermissions = useMemo(
+    () =>
+      roleKind === 'viewer' ? permissions.filter((item) => isViewPermission(item.key)) : permissions,
+    [permissions, roleKind]
+  )
+  const permGroups = useMemo(() => groupByModule(visiblePermissions), [visiblePermissions])
 
   const assignableRoles = useMemo(
     () => roles.filter((role) => isSoftwareAssignablePortalRole(role)),
@@ -216,6 +250,7 @@ const PortalAccessAdmin = () => {
   const resetRoleForm = () => {
     setSelectedRoleId('')
     setRoleName('')
+    setRoleKind('dle')
     setRoleDescription('')
     setSelectedPermKeys([])
   }
@@ -257,17 +292,19 @@ const PortalAccessAdmin = () => {
       )
       return
     }
-    const keys = role.permission_keys || []
+    const kind = role.role_kind || 'dle'
+    const keys = (role.permission_keys || []).filter((key) => kind !== 'viewer' || isViewPermission(key))
     mergePermissionsForRole(keys)
     setSelectedRoleId(role.id)
     setRoleName(role.name)
+    setRoleKind(kind)
     setRoleDescription(role.description || '')
     setSelectedPermKeys(syncSslAmcDashboardPermissionKeys(keys))
     setBulkRoleId(role.id)
     loadRoleMembers(role.id)
   }
 
-  const allPermissionKeys = useMemo(() => permissions.map((p) => p.key), [permissions])
+  const allPermissionKeys = useMemo(() => visiblePermissions.map((p) => p.key), [visiblePermissions])
 
   const selectAllPermissions = () => setSelectedPermKeys([...allPermissionKeys])
 
@@ -365,7 +402,10 @@ const PortalAccessAdmin = () => {
       const payload = {
         name: roleName.trim(),
         description: roleDescription.trim(),
-        permission_keys: syncSslAmcDashboardPermissionKeys(selectedPermKeys),
+        role_kind: roleKind,
+        permission_keys: syncSslAmcDashboardPermissionKeys(
+          roleKind === 'viewer' ? selectedPermKeys.filter(isViewPermission) : selectedPermKeys
+        ),
       }
       let savedKeys = payload.permission_keys
       if (selectedRoleId) {
@@ -557,6 +597,9 @@ const PortalAccessAdmin = () => {
                           disabled={!assignable}
                         >
                           <strong>{role.name}</strong>
+                          <span className="badge bg-light text-dark border ms-1 fs-10">
+                            {roleKindLabel(role.role_kind)}
+                          </span>
                           {!assignable && (
                             <span className="badge bg-secondary ms-1 fs-10">DB only</span>
                           )}
@@ -589,6 +632,29 @@ const PortalAccessAdmin = () => {
                       onChange={(e) => setRoleName(e.target.value)}
                       required
                     />
+                    <label className="form-label mb-1">Who uses this role</label>
+                    <select
+                      className="form-select mb-1"
+                      value={roleKind}
+                      onChange={(event) => {
+                        const nextKind = event.target.value
+                        setRoleKind(nextKind)
+                        if (nextKind === 'viewer') {
+                          setSelectedPermKeys((current) =>
+                            syncSslAmcDashboardPermissionKeys(current.filter(isViewPermission))
+                          )
+                        }
+                      }}
+                    >
+                      {ROLE_KIND_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="fs-12 text-muted mb-2">
+                      {ROLE_KIND_OPTIONS.find((item) => item.value === roleKind)?.hint}
+                    </p>
                     <input
                       className="form-control mb-2"
                       placeholder="Description (optional)"
@@ -597,7 +663,7 @@ const PortalAccessAdmin = () => {
                     />
                     <div className="d-flex align-items-center gap-2 mb-2 flex-wrap">
                       <span className="fs-12 text-muted">
-                        {selectedPermKeys.length} of {permissions.length} permissions selected
+                        {selectedPermKeys.length} of {visiblePermissions.length} permissions selected
                       </span>
                       <button
                         type="button"

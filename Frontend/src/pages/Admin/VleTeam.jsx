@@ -5,7 +5,7 @@ import CardLoader from '@/components/shared/CardLoader'
 import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
 import { getUser } from '../../utils/auth'
-import { approvalStatusLabel, userIsAdmin, userIsDle } from '../../utils/userRoles'
+import { approvalStatusLabel, userCanManageAllWork, userIsDle } from '../../utils/userRoles'
 
 const emptyForm = () => ({
   id: '',
@@ -20,7 +20,7 @@ const emptyForm = () => ({
 const VleTeam = () => {
   const actor = getUser()
   const isDle = userIsDle(actor)
-  const isAdmin = userIsAdmin(actor)
+  const isAdmin = userCanManageAllWork(actor)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

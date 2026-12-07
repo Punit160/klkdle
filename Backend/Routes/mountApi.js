@@ -15,12 +15,14 @@ import portalRbacRoutes from "./DLE-Router/portal-rbac-route.js";
 import portalIntegrationRoutes from "./DLE-Router/portal-integration-router.js";
 import userMasterRoutes from "./DLE-Router/user-master-route.js";
 import vleTeamRoutes from "./DLE-Router/vle-team-route.js";
+import jammuSrtRoutes from "./DLE-Router/jammu-srt-route.js";
 import { protect } from "../Middleware/authmiddleware.js";
 import { loadPortalPermissions } from "../Middleware/requirePortalPermission.js";
 import { requireActivePunchIn } from "../Middleware/requireActivePunchIn.js";
+import { blockPortalViewerWrites } from "../Middleware/blockPortalViewerWrites.js";
 import { getObjectStorageDiagnostics } from "../Utils/objectStorage.js";
 
-const fieldModuleAuth = [protect, loadPortalPermissions, requireActivePunchIn];
+const fieldModuleAuth = [protect, loadPortalPermissions, blockPortalViewerWrites, requireActivePunchIn];
 
 const mountAmcWithPublicApproval = (app, basePath, region, mainRouter) => {
   app.use(basePath, createAmcApprovalRouter(region));
@@ -67,6 +69,7 @@ export const mountApiRoutes = (app) => {
   app.use("/api/attendance", attendanceRoutes);
   app.use("/api/bihar/ula", biharUlaPublicRoutes);
   app.use("/api/bihar/ula", ...fieldModuleAuth, biharUlaRoutes);
+  app.use("/api/jammu/srt", ...fieldModuleAuth, jammuSrtRoutes);
 
   // JSON 404 for unknown API calls (avoids HTML "Cannot POST ..." in browser)
   app.use("/api", (req, res) => {

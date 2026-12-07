@@ -22,6 +22,8 @@ import {
   PORTAL_UP_ONGRID_AMC_ADD,
   PORTAL_UP_ONGRID_AMC_READ,
   PORTAL_VLE_ADD,
+  PORTAL_JAMMU_SRT_ADD,
+  PORTAL_JAMMU_SRT_READ,
 } from '../constants/portalPermissions'
 import { userCanAccessPortalModule } from './portalAccess'
 
@@ -66,6 +68,10 @@ export const PAGE_PATH_PORTAL_PERMISSIONS = {
   [pages.up.ongridAmcList]: [PORTAL_UP_ONGRID_AMC_READ],
   [pages.up.ongridAmcDetails]: [PORTAL_UP_ONGRID_AMC_READ],
   [pages.myTeam]: [PORTAL_VLE_ADD],
+  [pages.jammu.srtDashboard]: [PORTAL_JAMMU_SRT_READ],
+  [pages.jammu.srtForm]: [PORTAL_JAMMU_SRT_ADD],
+  [pages.jammu.srtList]: [PORTAL_JAMMU_SRT_READ],
+  [pages.jammu.srtDetails]: [PORTAL_JAMMU_SRT_READ, PORTAL_JAMMU_SRT_ADD],
 }
 
 export const userCanAccessPagePath = (user, path) => {

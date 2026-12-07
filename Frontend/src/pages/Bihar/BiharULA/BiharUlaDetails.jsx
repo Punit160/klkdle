@@ -22,13 +22,14 @@ import {
   ulaCompleteVisitChoice,
   ulaLegacySecondVisit,
   fetchUlaSurveyById,
+  downloadUlaImagesZip,
   mapSurveyToDetailsRecord,
   buildMapsUrl,
   formatGpsDistance,
   updateUlaApproval,
 } from './ulaHelpers'
 import { ulaVisitCompleteNote } from './ulaDashboardReports'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userCanManageAllWork, userIsAdmin, userSeesAllPortalData } from '../../../utils/userRoles'
 import { UlaSitePaymentEditor } from './BiharUlaPayments'
 import {
   AMC_DOC_APPROVAL,
@@ -89,10 +90,12 @@ const BiharUlaDetails = () => {
   const [surveyRaw, setSurveyRaw] = useState(null)
   const [actionId, setActionId] = useState(null)
   const [actionError, setActionError] = useState('')
+  const [zipBusy, setZipBusy] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectRemarks, setRejectRemarks] = useState('')
   const [rejectRemarksError, setRejectRemarksError] = useState('')
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
+  const canManageAll = userCanManageAllWork()
 
   useEffect(() => {
     if (!recordId) return
@@ -362,9 +365,24 @@ const BiharUlaDetails = () => {
                       <FiPhone size={12} /> {record.beneficiaryContact}
                     </span>
                   )}
-                  <span className="ula-detail-chip">
-                    <FiCamera size={12} /> {photoCount} photos
-                  </span>
+                  <button
+                    type="button"
+                    className="ula-detail-chip"
+                    disabled={!photoCount || zipBusy}
+                    onClick={async () => {
+                      setZipBusy(true)
+                      setActionError('')
+                      try {
+                        await downloadUlaImagesZip(record.id, record.caNumber)
+                      } catch {
+                        setActionError('Could not download the survey photos and documents.')
+                      } finally {
+                        setZipBusy(false)
+                      }
+                    }}
+                  >
+                    <FiCamera size={12} /> {zipBusy ? 'Preparing ZIP…' : `${photoCount} photos`}
+                  </button>
                   <span className="ula-detail-chip">
                     <FiUser size={12} /> 1st visit: {record.createdByName || '—'}
                   </span>
@@ -391,7 +409,7 @@ const BiharUlaDetails = () => {
                 </div>
               </div>
               <div className="d-flex flex-column gap-2 align-items-stretch">
-                {isAdmin ? (
+                {canManageAll ? (
                   <div className="ula-decision">
                     {record.approvalStatus === AMC_DOC_APPROVAL.APPROVED ? (
                       <span className="ula-decision-state ula-decision-state--approved">
@@ -450,7 +468,7 @@ const BiharUlaDetails = () => {
             </div>
           </div>
 
-          {isAdmin ? (
+          {userIsAdmin() ? (
             <UlaSitePaymentEditor
               surveyId={record.id}
               counted={record.approvalStatus === AMC_DOC_APPROVAL.APPROVED}
@@ -590,7 +608,7 @@ const BiharUlaDetails = () => {
                 <h6 className="fw-bold mb-0 d-flex align-items-center gap-2">
                   <FiPaperclip size={16} className="text-primary" /> Consent, IMEI, and SIM
                 </h6>
-                {isAdmin ? (
+                {userIsAdmin() ? (
                   <UlaConsentUpload
                     id={record.id}
                     caNumber={record.caNumber}
@@ -664,7 +682,7 @@ const BiharUlaDetails = () => {
         downloadPrefix={record.caNumber || 'ula'}
       />
 
-      {isAdmin && rejectOpen ? (
+      {canManageAll && rejectOpen ? (
         <>
           <div className="modal-backdrop fade show" style={{ zIndex: 100000 }} />
           <div

@@ -11,7 +11,8 @@ import {
     resolveJwtUserId,
     resolveRequestUserId,
 } from '../../../Utils/requestUser.js'
-import { isUserMasterAdmin } from '../../../Utils/userRoles.js'
+import { applyPortalAccess } from '../../../Middleware/requirePortalPermission.js'
+import { requestSeesAllPortalData } from '../../../Utils/userRoles.js'
 
 
 const parseJsonArray = (value) => {
@@ -398,7 +399,9 @@ export const getAmcDocuments = async (req, res) => {
         let documentWhere
         let uploadInclude
 
-        if (jwtUserId && isUserMasterAdmin(req.user)) {
+        if (jwtUserId) await applyPortalAccess(req)
+
+        if (jwtUserId && requestSeesAllPortalData(req)) {
             documentWhere = {}
             uploadInclude = true
         } else if (jwtUserId) {
@@ -833,7 +836,8 @@ export const getAllDistricts = async (req, res) => {
         // FETCH ALL UP AMC DOCUMENTS
         // ==========================================
 
-        const adminView = Boolean(portalCompanyId) || isUserMasterAdmin(req.user)
+        if (userId || portalCompanyId) await applyPortalAccess(req)
+        const adminView = Boolean(portalCompanyId) || requestSeesAllPortalData(req)
         const documentWhere = portalCompanyId
             ? { company_id: portalCompanyId }
             : adminView

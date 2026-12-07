@@ -208,4 +208,21 @@ export const menuList = [
             },
         ],
     },
+    {
+        id: "jammu",
+        state: "Jammu",
+        items: [
+            {
+                id: 1,
+                name: "Jammu SRT Survey",
+                path: "#",
+                icon: "feather-sun",
+                dropdownMenu: [
+                    { id: 1, name: "Dashboard", path: pages.jammu.srtDashboard },
+                    { id: 2, name: "Do survey", path: pages.jammu.srtForm },
+                    { id: 3, name: "Survey table", path: pages.jammu.srtList },
+                ],
+            },
+        ],
+    },
 ]

@@ -8,6 +8,7 @@ import {
   ensurePortalPermissionCatalog,
   findPortalRoleById,
   getUserPermissionKeys,
+  getUserPortalAccess,
   getUserPortalRoleAssignments,
   listPortalPermissions,
   listPortalRolesByCompany,
@@ -19,8 +20,10 @@ import {
 import {
   assertPortalPermissionKeysAssignableViaSoftware,
   filterAssignablePortalPermissionKeys,
-  syncSslAmcDashboardPermissionKeys,
+  isPortalViewPermissionKey,
+  normalizePortalRoleKind,
   roleHasSoftwareRestrictedPermissions,
+  syncSslAmcDashboardPermissionKeys,
 } from "../../Utils/portalPermissionCatalog.js";
 import { isUserMasterAdmin, USER_ROLE_VLE } from "../../Utils/userRoles.js";
 import { resolveJwtUserId } from "../../Utils/requestUser.js";
@@ -128,13 +131,19 @@ export const createRoleController = async (req, res) => {
       });
     }
 
+    const roleKind = normalizePortalRoleKind(req.body.role_kind);
     assertPortalPermissionKeysAssignableViaSoftware(permissionKeys);
     let assignableKeys = filterAssignablePortalPermissionKeys(permissionKeys);
     assignableKeys = syncSslAmcDashboardPermissionKeys(assignableKeys);
+    if (roleKind === "viewer") {
+      assignableKeys = assignableKeys.filter(isPortalViewPermissionKey);
+    }
     if (!assignableKeys.length) {
       return res.status(422).json({
         success: false,
-        message: "Select at least one module permission.",
+        message: roleKind === "viewer"
+          ? "Select at least one module to view."
+          : "Select at least one module permission.",
       });
     }
 
@@ -142,6 +151,7 @@ export const createRoleController = async (req, res) => {
       companyId,
       name,
       description,
+      roleKind,
       permissionKeys: assignableKeys,
     });
 
@@ -151,6 +161,7 @@ export const createRoleController = async (req, res) => {
       data: {
         id: role.id.toString(),
         name: role.name,
+        role_kind: normalizePortalRoleKind(role.role_kind),
         permission_keys: role.permissions.map((p) => p.permission.key),
       },
     });
@@ -185,7 +196,10 @@ export const updateRoleController = async (req, res) => {
       });
     }
 
-    const { name, description, permission_keys: permissionKeys } = req.body;
+    const { name, description, role_kind: roleKindInput, permission_keys: permissionKeys } = req.body;
+    const roleKind = roleKindInput != null
+      ? normalizePortalRoleKind(roleKindInput)
+      : normalizePortalRoleKind(existing.role_kind);
     if (permissionKeys != null && (!Array.isArray(permissionKeys) || !permissionKeys.length)) {
       return res.status(422).json({
         success: false,
@@ -198,16 +212,22 @@ export const updateRoleController = async (req, res) => {
     assertPortalPermissionKeysAssignableViaSoftware(nextKeys);
     let assignableKeys = filterAssignablePortalPermissionKeys(nextKeys);
     assignableKeys = syncSslAmcDashboardPermissionKeys(assignableKeys);
+    if (roleKind === "viewer") {
+      assignableKeys = assignableKeys.filter(isPortalViewPermissionKey);
+    }
     if (!assignableKeys.length) {
       return res.status(422).json({
         success: false,
-        message: "Select at least one module permission.",
+        message: roleKind === "viewer"
+          ? "Select at least one module to view."
+          : "Select at least one module permission.",
       });
     }
 
     const updated = await updatePortalRole(roleId, {
       name,
       description,
+      roleKind,
       permissionKeys: assignableKeys,
     });
 
@@ -217,6 +237,7 @@ export const updateRoleController = async (req, res) => {
       data: {
         id: updated.id.toString(),
         name: updated.name,
+        role_kind: normalizePortalRoleKind(updated.role_kind),
         permission_keys: updated.permissions.map((p) => p.permission.key),
       },
     });
@@ -427,14 +448,15 @@ export const getMyPortalPermissionsController = async (req, res) => {
     const user = await findUserById(userId);
     const companyId = String(user?.company_id || "").trim();
     await ensurePortalPermissionCatalog();
-    const permission_keys = await getUserPermissionKeys(userId, companyId || undefined);
+    const access = await getUserPortalAccess(userId, companyId || undefined);
 
     return res.json({
       success: true,
       data: {
         user_id: userId,
         company_id: companyId || null,
-        permission_keys,
+        permission_keys: access.keys,
+        role_kinds: access.kinds,
         can_manage_rbac: isUserMasterAdmin(user),
       },
     });
@@ -489,10 +511,14 @@ export const bootstrapPortalAccessController = async (_req, res) => {
   }
 };
 
-export const getPortalPermissionsForUser = async (user) => {
-  if (!user?.id) return [];
+export const getPortalAccessForUser = async (user) => {
+  if (!user?.id) return { keys: [], kinds: [] };
   const userId = user.id?.toString?.() ?? String(user.id);
   const companyId = String(user.company_id || "").trim();
   await ensurePortalPermissionCatalog();
-  return getUserPermissionKeys(userId, companyId || undefined);
+  const access = await getUserPortalAccess(userId, companyId || undefined);
+  return { keys: access.keys, kinds: access.kinds };
 };
+
+export const getPortalPermissionsForUser = async (user) =>
+  (await getPortalAccessForUser(user)).keys;

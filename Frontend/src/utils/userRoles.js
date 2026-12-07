@@ -24,6 +24,30 @@ export const roleLabel = (role) => {
   return `Role ${n}`
 }
 
+export const getPortalRoleKinds = (user) => {
+  const source = user || getUser()
+  const list = source?.portal_role_kinds
+  return Array.isArray(list) ? list.map((kind) => String(kind || '').toLowerCase()) : []
+}
+
+export const userSeesAllPortalData = (user) => {
+  if (userIsAdmin(user)) return true
+  const kinds = getPortalRoleKinds(user)
+  return kinds.includes('manager') || kinds.includes('viewer')
+}
+
+export const userCanManageAllWork = (user) => {
+  if (userIsAdmin(user)) return true
+  return getPortalRoleKinds(user).includes('manager')
+}
+
+export const userSkipsFieldPunchIn = (user) => {
+  if (userIsAdmin(user)) return true
+  const kinds = getPortalRoleKinds(user)
+  const office = kinds.includes('manager') || kinds.includes('viewer')
+  return office && !kinds.includes('dle')
+}
+
 export const approvalStatusLabel = (status) => {
   const n = Number(status)
   if (n === 1) return 'Approved'

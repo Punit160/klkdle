@@ -3,7 +3,7 @@ import { FiChevronDown, FiChevronUp } from 'react-icons/fi';
 import PropTypes from 'prop-types';
 import getIcon from '@/utils/getIcon';
 
-const SelectDropdown = ({ options, selectedOption, onSelectOption, className, defaultSelect }) => {
+const SelectDropdown = ({ options, selectedOption, onSelectOption, className, defaultSelect, listAction }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [openUpwards, setOpenUpwards] = useState(false);
@@ -49,9 +49,19 @@ const SelectDropdown = ({ options, selectedOption, onSelectOption, className, de
     const toggleDropdown = () => setIsOpen(!isOpen);
 
 
+const optionSearchText = (option) =>
+    `${option?.label ?? ''} ${option?.detail ?? ''}`.toLowerCase()
+
 const filteredOptions = options?.filter(option =>
-    (option?.label ?? '').toLowerCase().includes(searchTerm.toLowerCase())
+    optionSearchText(option).includes(searchTerm.toLowerCase())
 ) || [];
+
+const optionText = (option) => (
+    <span className="select-option-text">
+        <span className="select-option-title">{option?.label}</span>
+        {option?.detail ? <span className="select-option-detail">{option.detail}</span> : null}
+    </span>
+)
 
     useEffect(() => {
         if (isOpen) {
@@ -80,7 +90,7 @@ const filteredOptions = options?.filter(option =>
                     {localSelectedOption?.color ? <span className="status-dot" style={{ backgroundColor: localSelectedOption?.color }}></span> : ""}
                     {localSelectedOption?.icon ? <span className={`lh-1 fs-16 ${localSelectedOption.iconClassName}`}>{getIcon(localSelectedOption?.icon)} </span> : ""}
                     {localSelectedOption?.img ? <img src={localSelectedOption.img} className="avatar-image avatar-sm" /> : ""}
-                    {localSelectedOption?.label}
+                    {localSelectedOption ? optionText(localSelectedOption) : null}
                 </span>
                 <span className="arrow">{isOpen ? <FiChevronUp /> : <FiChevronDown />}</span>
             </div>
@@ -108,13 +118,27 @@ const filteredOptions = options?.filter(option =>
                                     {option?.icon ? <span className={`lh-1 me-3 fs-16 ${option.iconClassName}`}>{getIcon(option?.icon)}</span> : ""}
                                     {option?.img ? <img src={option.img} className="avatar-image avatar-sm me-2" /> : ""}
 
-                                    {option?.label}
+                                    {optionText(option)}
                                 </li>
                             ))
                         ) : (
                             <li className="no-result">No results found</li>
                         )}
                     </ul>
+                    {listAction ? (
+                        <button
+                            type="button"
+                            className="select-list-action"
+                            onClick={(event) => {
+                                event.stopPropagation()
+                                setIsOpen(false)
+                                setSearchTerm('')
+                                listAction.onSelect()
+                            }}
+                        >
+                            {listAction.label}
+                        </button>
+                    ) : null}
                 </div>
             )}
         </div>

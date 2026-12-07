@@ -1,17 +1,10 @@
 import { findUserById } from "../Model/DLE-Model/dle-user-model.js";
 import {
-  getUserPermissionKeys,
+  getUserPortalAccess,
   userHasPortalPermission,
 } from "../Model/DLE-Model/portal-rbac-model.js";
 import { isUserMasterAdmin } from "../Utils/userRoles.js";
 import { resolveJwtUserId } from "../Utils/requestUser.js";
-
-const loadPermissionKeysForRequest = async (req) =>
-  req.portalPermissionKeys ??
-  (await getUserPermissionKeys(
-    resolveJwtUserId(req),
-    req.portalPermissionCompanyId || req.query?.company_id || req.body?.company_id
-  ));
 
 const denyPortalPermission = (res, permissionKey) =>
   res.status(403).json({
@@ -20,34 +13,60 @@ const denyPortalPermission = (res, permissionKey) =>
     required_permission: permissionKey,
   });
 
+export const applyPortalAccess = async (req) => {
+  if (req.portalAccessReady) return req;
+  const userId = resolveJwtUserId(req);
+  if (!userId) {
+    req.portalPermissionKeys = [];
+    req.portalRoleKinds = [];
+    req.portalSeesAllData = false;
+    req.portalCanManageAll = false;
+    req.portalSkipsPunchIn = false;
+    req.portalAccessReady = true;
+    return req;
+  }
+
+  let companyId =
+    req.portalPermissionCompanyId ||
+    req.query?.company_id ||
+    req.body?.company_id ||
+    req.user?.company_id ||
+    req.user?.companyId;
+
+  if (!companyId) {
+    const user = await findUserById(userId);
+    companyId = user?.company_id;
+  }
+
+  const access = await getUserPortalAccess(userId, companyId);
+  req.portalPermissionKeys = access.keys;
+  req.portalRoleKinds = access.kinds;
+  req.portalSeesAllData = access.seesAll;
+  req.portalCanManageAll = access.canManageAll;
+  req.portalSkipsPunchIn = access.skipsPunchIn;
+  req.portalPermissionCompanyId = companyId ? String(companyId).trim() : null;
+  req.portalAccessReady = true;
+  return req;
+};
+
+const loadPermissionKeysForRequest = async (req) => {
+  if (!req.portalAccessReady) await applyPortalAccess(req);
+  return req.portalPermissionKeys || [];
+};
+
 /** Load portal permission keys onto req when JWT is present. */
 export const loadPortalPermissions = async (req, _res, next) => {
   try {
-    const userId = resolveJwtUserId(req);
-    if (!userId) {
-      req.portalPermissionKeys = [];
-      return next();
-    }
-
-    let companyId =
-      req.query?.company_id ||
-      req.body?.company_id ||
-      req.user?.company_id ||
-      req.user?.companyId;
-
-    if (!companyId) {
-      const user = await findUserById(userId);
-      companyId = user?.company_id;
-    }
-
-    req.portalPermissionKeys = await getUserPermissionKeys(userId, companyId);
-    req.portalPermissionCompanyId = companyId
-      ? String(companyId).trim()
-      : null;
+    await applyPortalAccess(req);
     return next();
   } catch (error) {
     console.error("LOAD PORTAL PERMISSIONS ERROR:", error);
     req.portalPermissionKeys = [];
+    req.portalRoleKinds = [];
+    req.portalSeesAllData = false;
+    req.portalCanManageAll = false;
+    req.portalSkipsPunchIn = false;
+    req.portalAccessReady = true;
     return next();
   }
 };

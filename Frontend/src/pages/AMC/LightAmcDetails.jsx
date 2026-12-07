@@ -8,7 +8,8 @@ import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
 import { getSslAmcConfig } from '../../utils/sslAmcConfig'
 import { resolveUploadUrl } from '../../utils/uploadUrl'
-import { userIsAdmin } from '../../utils/userRoles'
+import { downloadApiZip } from '../../utils/downloadZip'
+import { userCanManageAllWork, userSeesAllPortalData } from '../../utils/userRoles'
 
 const formatDate = (value) => {
     if (!value) return '—'
@@ -106,8 +107,27 @@ const LightAmcDetails = ({ region = 'bihar' }) => {
     const [row, setRow] = useState(location.state?.row || null)
     const [loading, setLoading] = useState(!location.state?.row)
     const [error, setError] = useState('')
-    const isAdmin = userIsAdmin()
+    const [zipBusy, setZipBusy] = useState(false)
+    const isAdmin = userSeesAllPortalData()
+    const canManageAll = userCanManageAllWork()
     const upStyle = region === 'up' || region === 'kusumc' || region === 'powerpack' || region === 'offgrid' || region === 'ongrid'
+    const photoCount = [row?.image_1, row?.image_2, row?.image_3].filter(Boolean).length
+
+    const downloadPhotos = async () => {
+        if (!row?.id || zipBusy) return
+        setZipBusy(true)
+        setError('')
+        try {
+            await downloadApiZip(app.lightAmc.downloadImages(row.id), `${row.ssl_id || row.id}.zip`, {
+                state: stateName,
+                region,
+            })
+        } catch {
+            setError('Could not download the visit photos.')
+        } finally {
+            setZipBusy(false)
+        }
+    }
 
     useEffect(() => {
         const fetchRow = async () => {
@@ -156,7 +176,7 @@ const LightAmcDetails = ({ region = 'bihar' }) => {
                                 subtitle={row?.unique_id || row?.ssl_id ? `Light ${row.unique_id || row.ssl_id}` : 'Full AMC record'}
                             />
                             <div className="d-flex gap-2">
-                                {isAdmin && row && (
+                                {canManageAll && row && (
                                     <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(`${formPath}?id=${recordId}`)}>
                                         <FiEdit2 className="me-1" size={14} /> Edit
                                     </button>
@@ -379,7 +399,12 @@ const LightAmcDetails = ({ region = 'bihar' }) => {
                                     ]}
                                 />
 
-                                <SectionHeading icon={<FiImage size={16} />} title="AMC Photos" subtitle="Click a photo to open it" />
+                                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <SectionHeading icon={<FiImage size={16} />} title="AMC Photos" subtitle="Click a photo to open it" />
+                                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={downloadPhotos} disabled={!photoCount || zipBusy}>
+                                        {zipBusy ? 'Preparing ZIP…' : 'Download photos'}
+                                    </button>
+                                </div>
                                 <div className="row g-3">
                                     {upStyle ? (
                                         <div className="col-md-4">

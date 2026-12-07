@@ -19,6 +19,7 @@ import {
 } from "../../Controller/DLE-Controller/Bihar-ULA/bihar-ula-controller.js";
 import {
   getBiharUlaInspection,
+  downloadBiharUlaInspectionImagesZip,
   listBiharUlaInspections,
   lookupBiharUlaInspectionSite,
   storeBiharUlaInspection,
@@ -72,6 +73,7 @@ router.post(
 router.post("/inspection/approval/status", ...approveStack, inspectionApprovalFromBody);
 router.post("/inspection/:id/approval", ...approveStack, updateBiharUlaInspectionApproval);
 router.patch("/inspection/:id/approval", ...approveStack, updateBiharUlaInspectionApproval);
+router.get("/inspection/:id/download-images", ...readStack, downloadBiharUlaInspectionImagesZip);
 router.get("/inspection/:id", ...readStack, getBiharUlaInspection);
 router.get("/list", ...readStack, listBiharUlaSurveys);
 router.get("/report", ...readStack, getBiharUlaReport);

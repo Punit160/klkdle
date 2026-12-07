@@ -10,7 +10,7 @@ import {
   requireBiharUlaRead,
   requireBiharUlaReport,
 } from "../../Middleware/portalModulePermission.js";
-import { requireUserMasterAdmin } from "../../Middleware/requireUserMasterAdmin.js";
+import { requireAdminOrPortalManager, requireUserMasterAdmin } from "../../Middleware/requireUserMasterAdmin.js";
 import {
   checkBiharUlaUniqueController,
   createBiharUlaFirstVisit,
@@ -31,6 +31,7 @@ import {
 } from "../../Controller/DLE-Controller/Bihar-ULA/bihar-ula-payment-controller.js";
 import {
   getBiharUlaInspection,
+  downloadBiharUlaInspectionImagesZip,
   listBiharUlaInspections,
   lookupBiharUlaInspectionSite,
   storeBiharUlaInspection,
@@ -49,13 +50,14 @@ router.post("/payments/:surveyId/expenses", requireUserMasterAdmin, addBiharUlaS
 router.delete("/payments/expenses/:expenseId", requireUserMasterAdmin, deleteBiharUlaSiteExpense);
 router.get("/inspection/list", listBiharUlaInspections);
 router.get("/inspection/site", lookupBiharUlaInspectionSite);
+router.get("/inspection/:id/download-images", downloadBiharUlaInspectionImagesZip);
 router.get("/inspection/:id", getBiharUlaInspection);
-router.patch("/inspection/:id/approval", requireUserMasterAdmin, updateBiharUlaInspectionApproval);
+router.patch("/inspection/:id/approval", requireAdminOrPortalManager, updateBiharUlaInspectionApproval);
 router.post("/inspection/store", biharUlaInspectionUpload, storeBiharUlaInspection);
 router.get("/list", ulaRead, listBiharUlaSurveys);
 router.get("/report", requireBiharUlaReport(), getBiharUlaReport);
 router.get("/check-unique", ulaAdd, checkBiharUlaUniqueController);
-router.patch("/:id/approval", requireUserMasterAdmin, updateBiharUlaApproval);
+router.patch("/:id/approval", requireAdminOrPortalManager, updateBiharUlaApproval);
 router.patch(
   "/:id/consent-form",
   requireUserMasterAdmin,

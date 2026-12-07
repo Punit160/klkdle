@@ -54,7 +54,7 @@ import {
   tablesToExcelHtml,
   uniqueUlaReportSites,
 } from './ulaDashboardReports'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userCanManageAllWork, userIsAdmin, userSeesAllPortalData } from '../../../utils/userRoles'
 import BiharUlaPayments from './BiharUlaPayments'
 import {
   AMC_DOC_APPROVAL,
@@ -241,7 +241,8 @@ const BiharUlaDashboard = () => {
     }
   }, [refreshKey])
 
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
+  const canManageAll = userCanManageAllWork()
   const seesAllSites = isAdmin && scope === 'all'
   const reportSource = useMemo(
     () => (seesAllSites || reportScope === 'mine' ? rows : (allRows || [])),
@@ -1068,7 +1069,7 @@ const BiharUlaDashboard = () => {
                                 <th>Surveyors</th>
                                 <th>Approval</th>
                                 <th className="ula-dash-no-print">View</th>
-                                {isAdmin ? <th className="ula-dash-no-print">Actions</th> : null}
+                                {canManageAll ? <th className="ula-dash-no-print">Actions</th> : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -1109,7 +1110,7 @@ const BiharUlaDashboard = () => {
                                         View
                                       </button>
                                     </td>
-                                    {isAdmin ? (
+                                    {canManageAll ? (
                                       <td className="ula-dash-no-print">
                                         <div className="ula-decision">
                                           {row.approvalStatus === AMC_DOC_APPROVAL.APPROVED ? (
@@ -1170,7 +1171,7 @@ const BiharUlaDashboard = () => {
                   </div>
                 </div>
               </div>
-              {isAdmin ? (
+              {userIsAdmin() ? (
                 <div className="col-12 bihar-amc-section">
                   <BiharUlaPayments />
                 </div>
@@ -1180,7 +1181,7 @@ const BiharUlaDashboard = () => {
         </div>
       </div>
 
-      {isAdmin && rejectTarget ? (
+      {canManageAll && rejectTarget ? (
         <>
           <div className="modal-backdrop fade show" style={{ zIndex: 100000 }} />
           <div className="modal fade show d-block" style={{ zIndex: 100001 }} role="dialog" aria-modal="true">

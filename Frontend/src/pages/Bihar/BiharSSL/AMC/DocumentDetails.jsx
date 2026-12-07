@@ -5,6 +5,7 @@ import { FiArrowLeft, FiEyeOff, FiEye, FiFileText, FiEdit, FiCheck, FiX, FiLoade
 import PageHeader from '@/components/shared/pageHeader/PageHeader'
 import localApi from '../../../../api/localApi'
 import { app, pages } from '../../../../api/routes'
+import { downloadApiZip } from '../../../../utils/downloadZip'
 import { getCompanyId } from '../../../../utils/auth'
 import {
     formatApprovalDate,
@@ -382,6 +383,7 @@ const DocumentDetails = () => {
     const [editInvoiceFile, setEditInvoiceFile] = useState(null)
     const [isSaving, setIsSaving] = useState(false)
     const [rowError, setRowError] = useState('')
+    const [zipBusy, setZipBusy] = useState(false)
     const [rowSuccess, setRowSuccess] = useState('')
 
     useEffect(() => {
@@ -540,6 +542,23 @@ const DocumentDetails = () => {
         }
     }
 
+    const downloadDocs = async () => {
+        if (!row || zipBusy) return
+        setZipBusy(true)
+        setRowError('')
+        try {
+            await downloadApiZip(app.ssl.downloadDocuments('bihar'), `${row.panchayat || row.district || 'documents'}.zip`, {
+                district: row.district || '',
+                block: row.block || '',
+                panchayat: row.panchayat || '',
+            })
+        } catch (err) {
+            setRowError(getErrorMessage(err, 'Could not download the documents.'))
+        } finally {
+            setZipBusy(false)
+        }
+    }
+
     if (loading) {
         return (
             <>
@@ -598,6 +617,10 @@ const DocumentDetails = () => {
                                 </div>
                             </div>
 
+                            <div className="d-flex flex-wrap gap-2 align-items-start">
+                            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={downloadDocs} disabled={zipBusy}>
+                                {zipBusy ? 'Preparing ZIP…' : 'Download documents'}
+                            </button>
                             <div className="d-flex flex-wrap gap-4">
                                 <HeaderStat
                                     icon={<FiLayers size={16} />}
@@ -620,6 +643,7 @@ const DocumentDetails = () => {
                                     color="#ff5c75"
                                     pct={100 - headerPct}
                                 />
+                            </div>
                             </div>
                         </div>
                     </div>

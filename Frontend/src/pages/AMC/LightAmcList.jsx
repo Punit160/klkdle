@@ -9,11 +9,13 @@ import CardLoader from '@/components/shared/CardLoader'
 import useCardTitleActions from '@/hooks/useCardTitleActions'
 import { getCompanyId, getToken, getUser } from '../../utils/auth'
 import { APP_API_BASE, joinUrl } from '../../api/config'
-import { userIsAdmin } from '../../utils/userRoles'
+import { userCanManageAllWork, userSeesAllPortalData } from '../../utils/userRoles'
 import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
 import { getSslAmcConfig } from '../../utils/sslAmcConfig'
 import { rowsForAmcRegion } from '../../utils/lightAmcRows'
+import { downloadApiZip } from '../../utils/downloadZip'
+import FileZipButton from '@/components/shared/FileZipButton'
 import '../../styles/AMC/amc-table-filters.css'
 
 const PER_PAGE = 20
@@ -45,10 +47,30 @@ const LightAmcList = ({ region = 'bihar' }) => {
     const [importMessage, setImportMessage] = useState('')
     const [importError, setImportError] = useState('')
     const [importOpen, setImportOpen] = useState(false)
+    const [zipId, setZipId] = useState('')
     const fileInputRef = useRef(null)
-    const isAdmin = userIsAdmin()
+    const isAdmin = userSeesAllPortalData()
+    const canManageAll = userCanManageAllWork()
     const workingFilter = searchParams.get('working') || ''
     const districtFilter = (searchParams.get('district') || '').trim()
+
+    const photoCount = (row) => [row.image_1, row.image_2, row.image_3].filter(Boolean).length
+
+    const downloadPhotos = async (row) => {
+        if (!row?.id || zipId) return
+        setZipId(String(row.id))
+        setError('')
+        try {
+            await downloadApiZip(app.lightAmc.downloadImages(row.id), `${row.ssl_id || row.id}.zip`, {
+                state: stateName,
+                region,
+            })
+        } catch {
+            setError('Could not download the visit photos.')
+        } finally {
+            setZipId('')
+        }
+    }
 
     const applyFilters = (patch) => {
         const working = Object.prototype.hasOwnProperty.call(patch, 'working') ? patch.working : workingFilter
@@ -266,7 +288,7 @@ const LightAmcList = ({ region = 'bihar' }) => {
                                     </button>
                                 </div>
                                 <div className="d-flex justify-content-end align-items-center gap-2 p-3 pb-0 flex-wrap">
-                                    {isAdmin && (
+                                    {canManageAll && (
                                         <>
                                             <button type="button" className="btn btn-sm btn-light" onClick={downloadTemplate}>
                                                 <FiDownload size={12} className="me-1" /> Excel template
@@ -326,18 +348,19 @@ const LightAmcList = ({ region = 'bihar' }) => {
                                                 <th>Beneficiary</th>
                                                 <th>Working</th>
                                                 <th>Quarter</th>
+                                                <th>Photos</th>
                                                 <th></th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {loading && (
-                                                <tr><td colSpan={9} className="text-center py-4 text-muted">Loading AMC records...</td></tr>
+                                                <tr><td colSpan={10} className="text-center py-4 text-muted">Loading AMC records...</td></tr>
                                             )}
                                             {!loading && error && (
-                                                <tr><td colSpan={9} className="text-center py-4 text-danger">{error}</td></tr>
+                                                <tr><td colSpan={10} className="text-center py-4 text-danger">{error}</td></tr>
                                             )}
                                             {!loading && !error && rows.length === 0 && (
-                                                <tr><td colSpan={9} className="text-center py-4 text-muted">No AMC records yet.</td></tr>
+                                                <tr><td colSpan={10} className="text-center py-4 text-muted">No AMC records yet.</td></tr>
                                             )}
                                             {!loading && !error && rows.map((row, index) => (
                                                 <tr key={row.id}>
@@ -377,6 +400,14 @@ const LightAmcList = ({ region = 'bihar' }) => {
                                                         </span>
                                                     </td>
                                                     <td>{row.quarter_no} / 20</td>
+                                                    <td>
+                                                        <FileZipButton
+                                                            count={photoCount(row)}
+                                                            busy={zipId === String(row.id)}
+                                                            label="photos"
+                                                            onClick={() => downloadPhotos(row)}
+                                                        />
+                                                    </td>
                                                     <td>
                                                         <button
                                                             type="button"

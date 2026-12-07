@@ -14,7 +14,8 @@ import {
 } from "../../Model/DLE-Model/light-amc-model.js";
 import { storedPathFromUploadedFile } from "../../Utils/amcStoredUploadPath.js";
 import { resolveJwtUserId, resolveRequestUserId } from "../../Utils/requestUser.js";
-import { isUserMasterAdmin } from "../../Utils/userRoles.js";
+import { requestCanManageAllWork, requestSeesAllPortalData } from "../../Utils/userRoles.js";
+import { safeZipBase, sendStoredFilesZip, storedFileEntry } from "../../Utils/sendStoredZip.js";
 
 const stateFilterForRegion = (region) => {
   if (isUpStyleAmcRegion(region)) return "Uttar Pradesh";
@@ -99,7 +100,7 @@ const resolveLightAmcReadScope = (req) => {
   }
 
   if (jwtUserId || userId) {
-    const adminAll = isUserMasterAdmin(req.user);
+    const adminAll = requestSeesAllPortalData(req);
     return {
       ok: true,
       companyId: adminAll ? null : req.query.company_id,
@@ -510,6 +511,44 @@ export const getLightAmcById = async (req, res) => {
   }
 };
 
+export const downloadLightAmcImages = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ success: false, message: "id is required" });
+    }
+    const scope = resolveLightAmcReadScope(req);
+    if (!scope.ok) {
+      return res.status(scope.status).json({ success: false, message: scope.message });
+    }
+    const region = requestLightRegion(req, scope.state);
+    if (!region) {
+      return res.status(422).json({ success: false, message: REGION_REQUIRED });
+    }
+    const row = await findLightAmcById(id, scope.companyId, scope.userId, region);
+    const regionState = stateFilterForRegion(region);
+    if (!row || (regionState && String(row.state || "").trim() !== regionState)) {
+      return res.status(404).json({ success: false, message: "AMC record not found" });
+    }
+    const files = [
+      storedFileEntry(row.image_1, "photo-1"),
+      storedFileEntry(row.image_2, "photo-2"),
+      storedFileEntry(row.image_3, "visit-slip"),
+    ].filter(Boolean);
+    const site = row.ssl_id || row.pump_id || row.powerpack_id || row.offgrid_id || row.ongrid_id || id;
+    return sendStoredFilesZip(res, {
+      filename: `${safeZipBase(site, "amc")}.zip`,
+      files,
+      emptyMessage: "No photos found for this visit.",
+    });
+  } catch (error) {
+    console.error("LIGHT AMC ZIP ERROR:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({ success: false, message: "Could not download the visit photos." });
+    }
+  }
+};
+
 export const storeLightAmc = async (req, res) => {
   try {
     const {
@@ -612,7 +651,7 @@ export const storeLightAmc = async (req, res) => {
       });
     }
 
-    if (last?.amc_date && !isUserMasterAdmin(req.user)) {
+    if (last?.amc_date && !requestCanManageAllWork(req)) {
       const dueDate = startOfDay(addMonths(last.amc_date, 3));
       if (amcDate < dueDate) {
         return res.status(400).json({

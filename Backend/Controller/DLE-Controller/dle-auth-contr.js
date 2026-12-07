@@ -16,7 +16,7 @@ import {
   updateUserProfileImage,
   updateUserPassword,
 } from "../../Model/DLE-Model/dle-user-model.js";
-import { getPortalPermissionsForUser } from "./portal-rbac-controller.js";
+import { getPortalAccessForUser } from "./portal-rbac-controller.js";
 import { mapUserUploadFilesToPaths } from "../../Utils/userUploadPaths.js";
 import { storedPathFromUploadedFile } from "../../Utils/amcStoredUploadPath.js";
 import {
@@ -68,7 +68,7 @@ const assertActiveUserForSession = (user) => {
 };
 
 const buildAuthUserPayload = async (user) => {
-  const portal_permissions = await getPortalPermissionsForUser(user);
+  const access = await getPortalAccessForUser(user);
 
   return {
     id: user.id.toString(),
@@ -93,7 +93,8 @@ const buildAuthUserPayload = async (user) => {
     rent_agreement_electricity_bill: user.rent_agreement_electricity_bill,
     status: user.status,
     role: Number(user.role ?? 2),
-    portal_permissions,
+    portal_permissions: access.keys,
+    portal_role_kinds: access.kinds,
   };
 };
 
@@ -279,14 +280,15 @@ export const getProfile = async (req, res) => {
       safeUser.id = safeUser.id.toString();
     }
 
-    const portal_permissions = await getPortalPermissionsForUser(safeUser);
+    const access = await getPortalAccessForUser(safeUser);
 
     return res.status(200).json({
       success: true,
       user: {
         ...safeUser,
         role: Number(safeUser.role ?? 2),
-        portal_permissions,
+        portal_permissions: access.keys,
+        portal_role_kinds: access.kinds,
         profile_image_url: resolveStoredFileUrl(req, safeUser.profile_image),
       },
     });

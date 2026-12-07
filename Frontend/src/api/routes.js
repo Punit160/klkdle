@@ -72,6 +72,13 @@ export const pages = {
     ongridAmcList: '/up/ongrid/amc/list',
     ongridAmcDetails: '/up/ongrid/amc/details',
   },
+
+  jammu: {
+    srtDashboard: '/jammu/srt/dashboard',
+    srtForm: '/jammu/srt/form',
+    srtList: '/jammu/srt/list',
+    srtDetails: '/jammu/srt/details',
+  },
 }
 
 /** Old page URLs → redirect targets (router.jsx) */
@@ -145,6 +152,7 @@ export const api = {
     approvalPending: (state) => `${apiSsl(state)}/approval/pending`,
     dashboard: (state) => `${apiSsl(state)}/dashboard/district`,
     dashboardDistrict: (state) => `${apiSsl(state)}/dashboard/district`,
+    downloadDocuments: (state) => `${apiSsl(state)}/download-documents`,
   },
   lightAmc: {
     get: '/api/light-amc/get',
@@ -154,6 +162,7 @@ export const api = {
     periodStatus: '/api/light-amc/period-status',
     recentDone: '/api/light-amc/recent-done',
     view: (id) => `/api/light-amc/view/${id}`,
+    downloadImages: (id) => `/api/light-amc/download-images/${id}`,
     update: (id) => `/api/light-amc/update/${id}`,
     import: '/api/light-amc/import',
     importTemplate: '/api/light-amc/import-template',
@@ -205,6 +214,7 @@ export const api = {
     store: '/api/bihar/ula/store',
     view: (id) => `/api/bihar/ula/${id}`,
     downloadImagesZip: (id) => `/api/bihar/ula/${id}/download-images`,
+    inspectionImagesZip: (id) => `/api/bihar/ula/inspection/${id}/download-images`,
     secondVisit: (id) => `/api/bihar/ula/${id}/second-visit`,
     approval: (id) => `/api/bihar/ula/${id}/approval`,
     consentForm: (id) => `/api/bihar/ula/${id}/consent-form`,
@@ -217,6 +227,15 @@ export const api = {
     payment: (id) => `/api/bihar/ula/payments/${id}`,
     paymentExpenses: (id) => `/api/bihar/ula/payments/${id}/expenses`,
     paymentExpense: (id) => `/api/bihar/ula/payments/expenses/${id}`,
+  },
+  jammuSrt: {
+    sites: '/api/jammu/srt/sites',
+    list: '/api/jammu/srt/list',
+    report: '/api/jammu/srt/report',
+    store: '/api/jammu/srt/store',
+    view: (id) => `/api/jammu/srt/${id}`,
+    images: (id) => `/api/jammu/srt/${id}/images`,
+    approval: (id) => `/api/jammu/srt/${id}/approval`,
   },
 }
 

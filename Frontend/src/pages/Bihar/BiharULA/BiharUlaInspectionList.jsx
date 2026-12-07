@@ -9,13 +9,15 @@ import Pagination from '@/components/shared/Pagination'
 import useCardTitleActions from '@/hooks/useCardTitleActions'
 import { api, pages } from '../../../api/routes'
 import localApi from '../../../api/localApi'
-import { userIsAdmin } from '../../../utils/userRoles'
+import { userCanManageAllWork, userSeesAllPortalData } from '../../../utils/userRoles'
 import {
   AMC_DOC_APPROVAL,
   getAmcApprovalBadgeClass,
   getAmcApprovalLabel,
 } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
+import { downloadApiZip } from '../../../utils/downloadZip'
+import FileZipButton from '@/components/shared/FileZipButton'
 import { downloadTextFile, tableToCsv, tableToExcelHtml } from './ulaDashboardReports'
 import { inspectionFullExcelTable } from './inspectionDashboardReports'
 import '../../../styles/bihar-ula.css'
@@ -43,7 +45,8 @@ const BiharUlaInspectionList = () => {
   const [searchParams] = useSearchParams()
   const { refreshKey, isExpanded, handleRefresh, handleExpand, handleDelete } =
     useCardTitleActions()
-  const isAdmin = userIsAdmin()
+  const isAdmin = userSeesAllPortalData()
+  const canManageAll = userCanManageAllWork()
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState('')
@@ -61,6 +64,7 @@ const BiharUlaInspectionList = () => {
   const [toDate, setToDate] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [actionId, setActionId] = useState(null)
+  const [zipId, setZipId] = useState('')
   const [rejectTarget, setRejectTarget] = useState(null)
   const [rejectRemarks, setRejectRemarks] = useState('')
   const [rejectRemarksError, setRejectRemarksError] = useState('')
@@ -87,6 +91,19 @@ const BiharUlaInspectionList = () => {
       cancelled = true
     }
   }, [refreshKey])
+
+  const downloadPhotos = async (row) => {
+    if (!row?.id || zipId) return
+    setZipId(String(row.id))
+    setListError('')
+    try {
+      await downloadApiZip(api.biharUla.inspectionImagesZip(row.id), `${row.ca_no || row.id}.zip`)
+    } catch (err) {
+      setListError(getApiErrorMessage(err, 'Could not download the inspection photos.'))
+    } finally {
+      setZipId('')
+    }
+  }
 
   const stats = useMemo(() => {
     const total = records.length
@@ -409,20 +426,20 @@ const BiharUlaInspectionList = () => {
                         <th>Photos</th>
                         <th>Status</th>
                         <th className="ula-view-col">View</th>
-                        {isAdmin ? <th className="ula-actions-col">Actions</th> : null}
+                        {canManageAll ? <th className="ula-actions-col">Actions</th> : null}
                       </tr>
                     </thead>
                     <tbody>
                       {loading ? (
                         <tr>
-                          <td colSpan={isAdmin ? 9 : 8} className="text-center py-5 text-muted">
+                          <td colSpan={8 + (canManageAll ? 1 : 0)} className="text-center py-5 text-muted">
                             Loading site inspections…
                           </td>
                         </tr>
                       ) : null}
                       {!loading && paginatedRecords.length === 0 ? (
                         <tr>
-                          <td colSpan={isAdmin ? 9 : 8} className="text-center py-5 text-muted">
+                          <td colSpan={8 + (canManageAll ? 1 : 0)} className="text-center py-5 text-muted">
                             {records.length ? 'No inspections match these filters.' : 'No inspections yet.'}
                           </td>
                         </tr>
@@ -441,7 +458,14 @@ const BiharUlaInspectionList = () => {
                               <td className="fs-12">{location || '—'}</td>
                               <td>{formatDate(row.inspection_date)}</td>
                               <td>{row.user_name || (row.user_id ? `User #${row.user_id}` : '—')}</td>
-                              <td>{row.photo_count || 0}</td>
+                              <td>
+                                <FileZipButton
+                                  count={row.photo_count || 0}
+                                  busy={zipId === String(row.id)}
+                                  label="photos"
+                                  onClick={() => downloadPhotos(row)}
+                                />
+                              </td>
                               <td>
                                 <span className={`badge ${getAmcApprovalBadgeClass(status)}`}>
                                   {getAmcApprovalLabel(status)}
@@ -459,7 +483,7 @@ const BiharUlaInspectionList = () => {
                                   <span>View</span>
                                 </button>
                               </td>
-                              {isAdmin ? (
+                              {canManageAll ? (
                                 <td className="ula-actions-col">
                                   <div className="ula-decision">
                                     {status === AMC_DOC_APPROVAL.APPROVED ? (
@@ -514,7 +538,7 @@ const BiharUlaInspectionList = () => {
         </div>
       </div>
 
-      {isAdmin && rejectTarget ? (
+      {canManageAll && rejectTarget ? (
         <>
           <div className="modal-backdrop fade show" style={{ zIndex: 100000 }} />
           <div className="modal fade show d-block" style={{ zIndex: 100001 }} role="dialog">

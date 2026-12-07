@@ -65,7 +65,7 @@ export const filterMenuByUserState = (menuList, user) => {
       if (group.id === 'account') return true
       if (group.id === 'portal') return userCanManagePortalAccess(user) || userIsAdmin(user)
       if (group.id === 'admin') return userIsAdmin(user)
-      return group.id === 'bihar' || group.id === 'up'
+      return group.id === 'bihar' || group.id === 'up' || group.id === 'jammu'
     })
     .map((group) => {
       if (group.id === 'account') {
@@ -75,7 +75,7 @@ export const filterMenuByUserState = (menuList, user) => {
         })
         return { ...group, items }
       }
-      if (group.id !== 'bihar' && group.id !== 'up') return group
+      if (group.id !== 'bihar' && group.id !== 'up' && group.id !== 'jammu') return group
       const items = (group.items || [])
         .map((item) => filterMenuItemByPortal(user, item))
         .filter(Boolean)
@@ -120,6 +120,14 @@ const stateHubConfig = {
       { label: 'Off Grid AMC', path: pages.up.offgridAmc, desc: 'Submit off grid AMC with GPS' },
       { label: 'On Grid Dashboard', path: pages.up.ongridDashboard, desc: 'On grid visit counts, working status, and districts' },
       { label: 'On Grid AMC', path: pages.up.ongridAmc, desc: 'Submit on grid AMC with GPS' },
+    ],
+  },
+  jammu: {
+    title: 'Jammu SRT',
+    items: [
+      { label: 'SRT dashboard', path: pages.jammu.srtDashboard, desc: 'Survey counts, approval, districts, and reports' },
+      { label: 'Do SRT survey', path: pages.jammu.srtForm, desc: 'Post survey of an installed site, or add a site that is not in the list' },
+      { label: 'SRT surveys', path: pages.jammu.srtList, desc: 'View, export, and approve Jammu SRT surveys' },
     ],
   },
 }

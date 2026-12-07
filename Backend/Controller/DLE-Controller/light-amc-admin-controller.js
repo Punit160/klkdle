@@ -12,7 +12,7 @@ import {
 } from "../../Model/DLE-Model/light-amc-model.js";
 import { storedPathFromUploadedFile } from "../../Utils/amcStoredUploadPath.js";
 import { resolveJwtUserId } from "../../Utils/requestUser.js";
-import { isUserMasterAdmin } from "../../Utils/userRoles.js";
+import { requestCanManageAllWork } from "../../Utils/userRoles.js";
 
 const stateForRegion = (region) => (region === "bihar" ? "Bihar" : "Uttar Pradesh");
 
@@ -26,7 +26,7 @@ const requestRegion = (req) =>
   lightAmcRegionOf(req.body?.state);
 
 const requireAdmin = (req, res) => {
-  if (isUserMasterAdmin(req.user)) return true;
+  if (requestCanManageAllWork(req)) return true;
   res.status(403).json({
     success: false,
     message: "Only an admin can edit or import AMC records.",

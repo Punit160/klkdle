@@ -19,6 +19,8 @@ import {
 } from '../../../../utils/amcApproval'
 import { matchAmcDocument, useAmcDocumentFilters } from '../../../AMC/amcDocFilters'
 import AmcDocumentFilterBar from '../../../AMC/AmcDocumentFilterBar'
+import FileZipButton from '@/components/shared/FileZipButton'
+import { downloadApiZip } from '../../../../utils/downloadZip'
 
 const PER_PAGE = 20
 
@@ -86,6 +88,7 @@ const DocumentList = () => {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [currentPage, setCurrentPage] = useState(1)
+    const [zipKey, setZipKey] = useState('')
     const navigate = useNavigate()
     const { approvalFilter, statusFilter, districtFilter, apply } = useAmcDocumentFilters()
     const [summary, setSummary] = useState({
@@ -189,6 +192,24 @@ const DocumentList = () => {
         navigate(`${pages.bihar.amcDetails}?id=${row.id}`, { state: { row } })
     }
 
+    const downloadDocs = async (row) => {
+        const key = [row.district, row.block, row.panchayat].join('|')
+        if (zipKey) return
+        setZipKey(key)
+        setError('')
+        try {
+            await downloadApiZip(app.ssl.downloadDocuments('bihar'), `${row.panchayat || row.district || 'documents'}.zip`, {
+                district: row.district || '',
+                block: row.block || '',
+                panchayat: row.panchayat || '',
+            })
+        } catch {
+            setError('Could not download the documents.')
+        } finally {
+            setZipKey('')
+        }
+    }
+
     return (
         <>
             <PageHeader />
@@ -266,6 +287,8 @@ const DocumentList = () => {
                                             <DocumentRow
                                                 key={row.id}
                                                 row={row}
+                                                zipBusy={zipKey === [row.district, row.block, row.panchayat].join('|')}
+                                                onDownload={() => downloadDocs(row)}
                                                 onViewDetails={() => handleViewDetails(row)}
                                             />
                                         ))}
@@ -297,7 +320,7 @@ const DocumentList = () => {
 
 export default DocumentList
 
-const DocumentRow = ({ row, onViewDetails }) => {
+const DocumentRow = ({ row, onViewDetails, onDownload, zipBusy }) => {
     const { panchayat, district, block, created_at } = row
     const documentsCount = countDocuments(row)
     const periods = getPeriods(row)
@@ -363,15 +386,13 @@ const DocumentRow = ({ row, onViewDetails }) => {
             </td>
 
             <td>
-                <div className="d-flex align-items-center gap-2">
-                    <div className="avatar-text avatar-sm bg-soft-success text-success icon">
-                        <FiFileText size={13} />
-                    </div>
-                    <div className="fs-12">
-                        <div className="fw-semibold text-dark">{documentsCount} Files</div>
-                        <div className="text-muted">Docs Uploaded</div>
-                    </div>
-                </div>
+                <FileZipButton
+                    count={documentsCount}
+                    busy={zipBusy}
+                    label="documents"
+                    title={`Download ${documentsCount} document(s) as ZIP`}
+                    onClick={onDownload}
+                />
             </td>
 
             <td style={{ minWidth: '120px' }}>
