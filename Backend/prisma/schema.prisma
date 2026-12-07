@@ -29,7 +29,8 @@ model User {
   cancelled_cheque                String?   @db.VarChar(255)
   rent_agreement_electricity_bill String?   @db.VarChar(255)
   profile_image                   String?   @db.VarChar(255)
-  role                            Int       @default(2) @db.TinyInt
+  user_type               String    @default("dle") @db.VarChar(20)
+  role                    Int       @default(2) @db.TinyInt
   parent_user_id                  BigInt?   @db.UnsignedBigInt
   status                          Int       @default(0)
   approval_status                 Int       @default(0)

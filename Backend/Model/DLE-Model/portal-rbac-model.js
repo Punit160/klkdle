@@ -3,7 +3,7 @@ import { USER_ROLE_DLE, USER_ROLE_VLE } from "../../Utils/userRoles.js";
 import {
   PORTAL_PERMISSION_CATALOG,
   PORTAL_SUPER_PERMISSION,
-  isPortalViewPermissionKey,
+  expandPortalKeysForUserType,
   normalizePortalRoleKind,
   roleHasSoftwareRestrictedPermissions,
 } from "../../Utils/portalPermissionCatalog.js";
@@ -386,16 +386,18 @@ export const getUserPortalAccess = async (userId, companyId) => {
 
   const user = await prisma.user.findUnique({
     where: { id: BigInt(userId) },
-    select: { role: true, parent_user_id: true, company_id: true },
+    select: { role: true, parent_user_id: true, company_id: true, user_type: true },
   });
+  let userType = normalizePortalRoleKind(user?.user_type);
   if (Number(user?.role) === USER_ROLE_VLE && user.parent_user_id) {
     const parent = await prisma.user.findUnique({
       where: { id: user.parent_user_id },
-      select: { id: true, role: true, company_id: true },
+      select: { id: true, role: true, company_id: true, user_type: true },
     });
     if (parent && Number(parent.role) === USER_ROLE_DLE) {
       subjectId = parent.id.toString();
       subjectCompanyId = String(parent.company_id || "").trim();
+      userType = normalizePortalRoleKind(parent.user_type);
     }
   }
 
@@ -413,29 +415,19 @@ export const getUserPortalAccess = async (userId, companyId) => {
     },
   });
 
-  const keys = new Set();
-  const kinds = new Set();
+  const assigned = [];
   links.forEach((link) => {
-    const kind = normalizePortalRoleKind(link.role?.role_kind);
-    kinds.add(kind);
     link.role.permissions.forEach((item) => {
-      const key = item.permission.key;
-      if (kind === "viewer" && !isPortalViewPermissionKey(key)) return;
-      keys.add(key);
+      assigned.push(item.permission.key);
     });
   });
 
-  const kindList = [...kinds];
-  const hasManager = kindList.includes("manager");
-  const hasViewer = kindList.includes("viewer");
-  const hasDle = kindList.includes("dle");
-
   return {
-    keys: [...keys],
-    kinds: kindList,
-    seesAll: hasManager || hasViewer,
-    canManageAll: hasManager,
-    skipsPunchIn: (hasManager || hasViewer) && !hasDle,
+    keys: expandPortalKeysForUserType(assigned, userType),
+    kinds: [userType],
+    seesAll: userType === "manager" || userType === "viewer",
+    canManageAll: userType === "manager",
+    skipsPunchIn: userType === "manager" || userType === "viewer",
   };
 };
 

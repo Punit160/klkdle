@@ -6,6 +6,7 @@ import {
   USER_ROLE_VLE,
   VLE_TEAM_LIMIT,
 } from "../../Utils/userRoles.js";
+import { normalizePortalRoleKind } from "../../Utils/portalPermissionCatalog.js";
 
 export const serializeUserRecord = (user) => {
   if (!user) return null;
@@ -14,6 +15,7 @@ export const serializeUserRecord = (user) => {
   if (out.id != null) out.id = out.id.toString();
   if (out.parent_user_id != null) out.parent_user_id = out.parent_user_id.toString();
   out.role = Number(out.role ?? USER_ROLE_DEFAULT);
+  out.user_type = normalizePortalRoleKind(out.user_type);
   return out;
 };
 
@@ -433,6 +435,7 @@ const pickUserMasterFields = (body) => {
   assign("rent_agreement_electricity_bill", (v) => (v === "" ? null : v));
   assign("profile_image", (v) => (v === "" ? null : v));
   assign("role", (v) => Number(v));
+  assign("user_type", (v) => normalizePortalRoleKind(v));
   assign("status", (v) => Number(v));
   assign("approval_status", (v) => Number(v));
   assign("approval_remarks", (v) => (v === "" ? null : String(v).trim()));
@@ -457,6 +460,7 @@ export const adminCreateUser = async (body) => {
   }
 
   data.role = USER_ROLE_DEFAULT;
+  data.user_type = normalizePortalRoleKind(data.user_type);
   if (data.status == null || Number.isNaN(data.status)) data.status = 0;
   if (data.approval_status == null || Number.isNaN(data.approval_status)) {
     data.approval_status = 0;
@@ -488,6 +492,7 @@ export const adminUpdateUser = async (id, body) => {
   const data = pickUserMasterFields(body);
   delete data.role;
   delete data.company_id;
+  if (Number(existing.role) === USER_ROLE_VLE) data.user_type = "dle";
   if (data.email) {
     const existing = await findUserByEmail(data.email);
     if (existing && String(existing.id) !== String(id)) {

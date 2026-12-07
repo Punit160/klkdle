@@ -19,6 +19,27 @@ import { resolveUploadUrl } from '../../utils/uploadUrl'
 import { isSoftwareAssignablePortalRole } from '../../constants/portalPermissions'
 import { approvalStatusLabel, roleLabel, userIsAdmin, USER_ROLE_DEFAULT, USER_ROLE_VLE } from '../../utils/userRoles'
 
+const USER_ACCESS_OPTIONS = [
+  {
+    value: 'dle',
+    label: 'DLE',
+    hint: 'Works on their own records in the modules on their roles. Punch-in is required.',
+  },
+  {
+    value: 'manager',
+    label: 'Manager',
+    hint: 'Same work as admin in the modules on their roles: view, add, approve, and reports for everyone’s records.',
+  },
+  {
+    value: 'viewer',
+    label: 'Viewer',
+    hint: 'Same reports and data as admin in the modules on their roles, view only.',
+  },
+]
+
+const userAccessLabel = (value) =>
+  USER_ACCESS_OPTIONS.find((item) => item.value === value)?.label || 'DLE'
+
 const emptyForm = () => ({
   id: '',
   company_id: '',
@@ -33,6 +54,7 @@ const emptyForm = () => ({
   police_verification_validity: '',
   address: '',
   role: USER_ROLE_DEFAULT,
+  user_type: 'dle',
   status: 0,
   approval_status: 0,
   approval_remarks: '',
@@ -423,6 +445,7 @@ const UserMaster = () => {
                       <tr>
                         <th className="ps-3">Name</th>
                         <th>Type</th>
+                        <th>Access</th>
                         <th>Team</th>
                         <th>Email</th>
                         <th>Contact</th>
@@ -439,6 +462,9 @@ const UserMaster = () => {
                         <tr key={u.id}>
                           <td className="ps-3 fw-medium">{u.name}</td>
                           <td className="fs-13">{roleLabel(u.role)}</td>
+                          <td className="fs-13">
+                            {Number(u.role) === USER_ROLE_VLE ? 'Same as DLE' : userAccessLabel(u.user_type)}
+                          </td>
                           <td className="fs-13">
                             {Number(u.role) === USER_ROLE_VLE ? u.parent_name || '—' : '—'}
                           </td>
@@ -559,6 +585,24 @@ const UserMaster = () => {
                     </p>
                   )}
                 </div>
+                {Number(form.role) !== USER_ROLE_VLE && (
+                  <div className="col-md-4">
+                    <label className="form-label">Access</label>
+                    <select
+                      className="form-select"
+                      name="user_type"
+                      value={form.user_type || 'dle'}
+                      onChange={onChange}
+                    >
+                      {USER_ACCESS_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                    <p className="fs-11 text-muted mb-0 mt-1">
+                      {USER_ACCESS_OPTIONS.find((item) => item.value === (form.user_type || 'dle'))?.hint}
+                    </p>
+                  </div>
+                )}
                 <div className="col-md-4">
                   <label className="form-label">
                     Login password {form.id ? '(edit to change)' : '*'}
@@ -694,8 +738,8 @@ const UserMaster = () => {
                   <div className="col-12">
                     <h6 className="fs-13 mb-2">Portal access</h6>
                     <p className="fs-13 text-muted mb-0">
-                      This VLE uses the same portal access as {form.parent_name || 'their DLE'}.
-                      Change the DLE&apos;s role to change this VLE.
+                      This VLE uses the same access and modules as {form.parent_name || 'their DLE'}.
+                      Change that DLE&apos;s access to change this VLE.
                     </p>
                   </div>
                 ) : portalRoles.length > 0 && (

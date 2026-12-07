@@ -351,6 +351,38 @@ export const filterAssignablePortalPermissionKeys = (keys) =>
 export const isPortalViewPermissionKey = (key) =>
   /\.(read|dashboard)$/.test(String(key || ""));
 
+const portalModuleKeys = () => {
+  const byModule = new Map();
+  for (const item of PORTAL_PERMISSION_CATALOG) {
+    if (isPortalSoftwareRestrictedPermission(item.key)) continue;
+    if (!byModule.has(item.module)) byModule.set(item.module, []);
+    byModule.get(item.module).push(item.key);
+  }
+  return byModule;
+};
+
+/**
+ * Role checkboxes assign a module. User type decides the work inside it.
+ * Manager gets every action in that module. Viewer gets the view and report keys.
+ */
+export const expandPortalKeysForUserType = (assignedKeys, userType) => {
+  const assigned = new Set(
+    (assignedKeys || []).filter((key) => !isPortalSoftwareRestrictedPermission(key))
+  );
+  const type = normalizePortalRoleKind(userType);
+  if (type === "dle") return [...assigned];
+
+  const out = new Set();
+  for (const moduleKeys of portalModuleKeys().values()) {
+    if (!moduleKeys.some((key) => assigned.has(key))) continue;
+    for (const key of moduleKeys) {
+      if (type === "viewer" && !isPortalViewPermissionKey(key)) continue;
+      out.add(key);
+    }
+  }
+  return [...out];
+};
+
 export const normalizePortalRoleKind = (value) => {
   const kind = String(value || "").trim().toLowerCase();
   if (kind === "manager" || kind === "viewer") return kind;

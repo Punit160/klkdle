@@ -20,7 +20,6 @@ import {
 import {
   assertPortalPermissionKeysAssignableViaSoftware,
   filterAssignablePortalPermissionKeys,
-  isPortalViewPermissionKey,
   normalizePortalRoleKind,
   roleHasSoftwareRestrictedPermissions,
   syncSslAmcDashboardPermissionKeys,
@@ -131,19 +130,14 @@ export const createRoleController = async (req, res) => {
       });
     }
 
-    const roleKind = normalizePortalRoleKind(req.body.role_kind);
+    const roleKind = "dle";
     assertPortalPermissionKeysAssignableViaSoftware(permissionKeys);
     let assignableKeys = filterAssignablePortalPermissionKeys(permissionKeys);
     assignableKeys = syncSslAmcDashboardPermissionKeys(assignableKeys);
-    if (roleKind === "viewer") {
-      assignableKeys = assignableKeys.filter(isPortalViewPermissionKey);
-    }
     if (!assignableKeys.length) {
       return res.status(422).json({
         success: false,
-        message: roleKind === "viewer"
-          ? "Select at least one module to view."
-          : "Select at least one module permission.",
+        message: "Select at least one module permission.",
       });
     }
 
@@ -196,10 +190,7 @@ export const updateRoleController = async (req, res) => {
       });
     }
 
-    const { name, description, role_kind: roleKindInput, permission_keys: permissionKeys } = req.body;
-    const roleKind = roleKindInput != null
-      ? normalizePortalRoleKind(roleKindInput)
-      : normalizePortalRoleKind(existing.role_kind);
+    const { name, description, permission_keys: permissionKeys } = req.body;
     if (permissionKeys != null && (!Array.isArray(permissionKeys) || !permissionKeys.length)) {
       return res.status(422).json({
         success: false,
@@ -212,22 +203,16 @@ export const updateRoleController = async (req, res) => {
     assertPortalPermissionKeysAssignableViaSoftware(nextKeys);
     let assignableKeys = filterAssignablePortalPermissionKeys(nextKeys);
     assignableKeys = syncSslAmcDashboardPermissionKeys(assignableKeys);
-    if (roleKind === "viewer") {
-      assignableKeys = assignableKeys.filter(isPortalViewPermissionKey);
-    }
     if (!assignableKeys.length) {
       return res.status(422).json({
         success: false,
-        message: roleKind === "viewer"
-          ? "Select at least one module to view."
-          : "Select at least one module permission.",
+        message: "Select at least one module permission.",
       });
     }
 
     const updated = await updatePortalRole(roleId, {
       name,
       description,
-      roleKind,
       permissionKeys: assignableKeys,
     });
 
