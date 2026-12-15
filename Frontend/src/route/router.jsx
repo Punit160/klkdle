@@ -45,9 +45,16 @@ import PortalAccessAdmin from "../pages/Portal/PortalAccessAdmin"
 import UserMaster from "../pages/Admin/UserMaster"
 import VleTeam from "../pages/Admin/VleTeam"
 import JammuSrtDashboard from "../pages/Jammu/JammuSRT/JammuSrtDashboard"
+import JammuSrtAssign from "../pages/Jammu/JammuSRT/JammuSrtAssign"
+import JammuSrtAssigned from "../pages/Jammu/JammuSRT/JammuSrtAssigned"
 import JammuSrtForm from "../pages/Jammu/JammuSRT/JammuSrtForm"
 import JammuSrtList from "../pages/Jammu/JammuSRT/JammuSrtList"
 import JammuSrtDetails from "../pages/Jammu/JammuSRT/JammuSrtDetails"
+import JammuPreDashboard from "../pages/Jammu/Pre/JammuPreDashboard"
+import JammuPreForm from "../pages/Jammu/Pre/JammuPreForm"
+import JammuPreList from "../pages/Jammu/Pre/JammuPreList"
+import JammuPreDetails from "../pages/Jammu/Pre/JammuPreDetails"
+import JammuPathRedirect from "./JammuPathRedirect"
 
 const legacyRedirects = Object.entries(legacyPages).map(([from, to]) => ({
   path: from.replace(/^\/+/, "").replace(/\/+$/, ""),
@@ -135,9 +142,16 @@ export const router = createBrowserRouter([
       moduleRoute("up", pages.up.ongridAmcDetails, <LightAmcDetails key="ongrid-details" region="ongrid" />),
 
       moduleRoute("jammu", pages.jammu.srtDashboard, <JammuSrtDashboard />),
+      moduleRoute("jammu", pages.jammu.srtAssign, <JammuSrtAssign />),
+      moduleRoute("jammu", pages.jammu.srtAssigned, <JammuSrtAssigned />),
       moduleRoute("jammu", pages.jammu.srtForm, <JammuSrtForm />),
       moduleRoute("jammu", pages.jammu.srtList, <JammuSrtList />),
       moduleRoute("jammu", pages.jammu.srtDetails, <JammuSrtDetails />),
+      moduleRoute("jammu", pages.jammu.preDashboard, <JammuPreDashboard />),
+      moduleRoute("jammu", pages.jammu.preForm, <JammuPreForm />),
+      moduleRoute("jammu", pages.jammu.preList, <JammuPreList />),
+      moduleRoute("jammu", pages.jammu.preDetails, <JammuPreDetails />),
+      { path: "jammu/*", element: <JammuPathRedirect /> },
     ],
   },
 

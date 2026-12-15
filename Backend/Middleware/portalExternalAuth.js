@@ -1,3 +1,4 @@
+import prisma from "../Config/Prisma.js";
 import { findActivePortalApiCredentialByKey } from "../Model/DLE-Model/portal-api-credential-model.js";
 
 import { comparePassword } from "../Utils/password.js";
@@ -216,5 +217,61 @@ export const requirePortalJwtOrApiScope = (jwtPermissionKey, apiScope = "read") 
   },
 
 ];
+
+/**
+ * Create calls attribute the row to a DLE in this API key's company.
+ * Run after multipart parsing so user_id is on the body.
+ */
+export const bindPortalWriteActor = async (req, res, next) => {
+  try {
+    if (req.portalAuthMode === "jwt") return next();
+
+    const companyId = String(req.portalCompanyId || "").trim();
+    if (!companyId) {
+      return res.status(401).json({
+        success: false,
+        message: "Portal company could not be resolved from this API key.",
+      });
+    }
+
+    if (!req.body || typeof req.body !== "object") req.body = {};
+    req.body.company_id = companyId;
+
+    const userId = String(req.body.user_id || "").trim();
+    if (!/^\d+$/.test(userId)) {
+      return res.status(422).json({
+        success: false,
+        message: "user_id is required. Send the DLE user id this record belongs to.",
+      });
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { id: BigInt(userId), company_id: companyId },
+      select: { id: true, name: true, email: true, role: true, company_id: true },
+    });
+    if (!user) {
+      return res.status(422).json({
+        success: false,
+        message: "user_id is not a user in this API key's company.",
+      });
+    }
+
+    req.user = {
+      id: user.id.toString(),
+      user_id: user.id.toString(),
+      name: user.name,
+      email: user.email,
+      company_id: companyId,
+      role: user.role,
+    };
+    return next();
+  } catch (error) {
+    console.error("PORTAL WRITE ACTOR ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not verify the user for this API key.",
+    });
+  }
+};
 
 

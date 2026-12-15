@@ -7,7 +7,15 @@ import {
   buildAmcApprovalUpdateData,
   serializeAmcApprovalFields,
 } from "../../../Utils/amcApproval.js";
-import { requestCanManageAllWork, requestSeesAllPortalData } from "../../../Utils/userRoles.js";
+import { normalizePortalRoleKind } from "../../../Utils/portalPermissionCatalog.js";
+import {
+  isExternalPortalRequest,
+  isUserMasterAdmin,
+  requestCanManageAllWork,
+  requestSeesAllPortalData,
+  USER_ROLE_DLE,
+  USER_ROLE_VLE,
+} from "../../../Utils/userRoles.js";
 
 export const JAMMU_SRT_COMPANY_ID = String(
   process.env.JAMMU_SRT_COMPANY_ID || "KLK19022025"
@@ -51,6 +59,17 @@ const PHOTO_COLUMNS = {
 };
 
 const clip = (value, max) => String(value ?? "").trim().slice(0, max);
+
+const isJammuOrKashmirUserState = (value) => {
+  const key = String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return key === "jammu" || key === "kashmir" || key === "jammu and kashmir";
+};
 
 const flag = (value) =>
   value === true || value === 1 || value === "1" || value === "true" || value === "yes" ? 1 : 0;
@@ -222,73 +241,357 @@ const withPhotoUrls = (req, row) => {
 };
 
 const visibleUserIds = async (req) => {
-  const actor = await prisma.user.findUnique({
-    where: { id: BigInt(resolveJwtUserId(req)) },
-  });
-  if (requestSeesAllPortalData(req)) return null;
+  if (isExternalPortalRequest(req) || requestSeesAllPortalData(req)) return null;
   const me = resolveJwtUserId(req);
+  if (!me || !/^\d+$/.test(String(me))) return [];
   const ids = new Set([String(me)]);
-  try {
-    const children = await prisma.user.findMany({
-      where: { parent_user_id: BigInt(me) },
-      select: { id: true },
-    });
-    children.forEach((child) => ids.add(String(child.id)));
-  } catch {
-    /* user id is not numeric */
-  }
+  const children = await prisma.user.findMany({
+    where: { parent_user_id: BigInt(me) },
+    select: { id: true },
+  });
+  children.forEach((child) => ids.add(String(child.id)));
   return [...ids];
 };
 
-export const listJammuSrtSites = async (_req, res) => {
-  try {
-    const url = new URL(SITES_URL);
-    url.searchParams.set("company_id", JAMMU_SRT_COMPANY_ID);
-    const headers = { Accept: "application/json" };
-    const token = String(process.env.JAMMU_SRT_API_TOKEN || "").trim();
-    if (token) headers["x-api-token"] = token;
+const surveyListWhere = async (req) => {
+  if (isExternalPortalRequest(req)) {
+    return { company_id: String(req.portalCompanyId || "") };
+  }
+  const userIds = await visibleUserIds(req);
+  return userIds ? { user_id: { in: userIds } } : {};
+};
 
-    const upstream = await fetch(url, { method: "GET", headers });
-    const rawText = await upstream.text();
-    let payload = null;
-    try {
-      payload = rawText ? JSON.parse(rawText) : null;
-    } catch {
-      payload = null;
+const surveyVisible = async (req, row) => {
+  if (isExternalPortalRequest(req)) {
+    return String(row?.company_id || "") === String(req.portalCompanyId || "");
+  }
+  const userIds = await visibleUserIds(req);
+  return !userIds || userIds.includes(String(row.user_id || ""));
+};
+
+const loadActor = async (req) => {
+  const id = resolveJwtUserId(req);
+  if (!id || !/^\d+$/.test(String(id))) return null;
+  return prisma.user.findUnique({
+    where: { id: BigInt(id) },
+    select: {
+      id: true,
+      role: true,
+      parent_user_id: true,
+      company_id: true,
+      name: true,
+      user_type: true,
+    },
+  });
+};
+
+/** Admin and a manager see every site. A DLE or viewer only sees sites assigned to them. */
+const surveyScope = async (req) => {
+  if (isExternalPortalRequest(req)) {
+    return { managesAll: true, ownerId: "" };
+  }
+  if (isUserMasterAdmin(req.user)) {
+    return { managesAll: true, ownerId: String(resolveJwtUserId(req) || "") };
+  }
+  const actor = await loadActor(req);
+  if (!actor) return { managesAll: false, ownerId: "" };
+  if (Number(actor.role) === USER_ROLE_VLE && actor.parent_user_id) {
+    const parent = await prisma.user.findUnique({
+      where: { id: actor.parent_user_id },
+      select: { id: true, role: true, user_type: true },
+    });
+    if (parent && Number(parent.role) === USER_ROLE_DLE) {
+      return {
+        managesAll: normalizePortalRoleKind(parent.user_type) === "manager",
+        ownerId: parent.id.toString(),
+      };
     }
+  }
+  return {
+    managesAll: normalizePortalRoleKind(actor.user_type) === "manager",
+    ownerId: actor.id.toString(),
+  };
+};
 
-    if (!upstream.ok) {
-      const message =
-        payload?.message ||
-        "Installed site list could not be loaded from KLK ERP.";
-      return res.status(502).json({
-        success: false,
-        message: `${message} Company ${JAMMU_SRT_COMPANY_ID} was sent to the site API.`,
+const portalCompanyId = async (req) => {
+  if (isExternalPortalRequest(req)) {
+    return String(req.portalCompanyId || "").trim() || JAMMU_SRT_COMPANY_ID;
+  }
+  const actor = await loadActor(req);
+  let company = String(actor?.company_id || "").trim();
+  if (Number(actor?.role) === USER_ROLE_VLE && actor?.parent_user_id) {
+    const parent = await prisma.user.findUnique({
+      where: { id: actor.parent_user_id },
+      select: { company_id: true },
+    });
+    company = String(parent?.company_id || company).trim();
+  }
+  return company || JAMMU_SRT_COMPANY_ID;
+};
+
+const fetchInstalledSites = async () => {
+  const url = new URL(SITES_URL);
+  url.searchParams.set("company_id", JAMMU_SRT_COMPANY_ID);
+  const headers = { Accept: "application/json" };
+  const token = String(process.env.JAMMU_SRT_API_TOKEN || "").trim();
+  if (token) headers["x-api-token"] = token;
+
+  const upstream = await fetch(url, { method: "GET", headers });
+  const rawText = await upstream.text();
+  let payload = null;
+  try {
+    payload = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    payload = null;
+  }
+
+  if (!upstream.ok) {
+    const message =
+      payload?.message || "Installed site list could not be loaded from KLK ERP.";
+    const error = new Error(`${message} Company ${JAMMU_SRT_COMPANY_ID} was sent to the site API.`);
+    error.statusCode = 502;
+    throw error;
+  }
+
+  return extractRows(payload)
+    .map((row, index) => normalizeSrtSite(row, index))
+    .filter(Boolean);
+};
+
+const assignmentRows = async (where) => {
+  const rows = await prisma.jammuSrtSiteAssignment.findMany({
+    where,
+    orderBy: [{ site_name: "asc" }, { id: "desc" }],
+  });
+  const userIds = [
+    ...new Set(rows.map((row) => row.user_id).filter((id) => /^\d+$/.test(String(id)))),
+  ].map((id) => BigInt(id));
+  const users = userIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true },
+      })
+    : [];
+  const names = new Map(users.map((user) => [user.id.toString(), user.name]));
+  return rows.map((row) => ({
+    external_site_id: row.external_site_id,
+    user_id: row.user_id,
+    user_name: names.get(String(row.user_id)) || "DLE",
+    site_code: row.site_code,
+    site_name: row.site_name,
+    district: row.district,
+    state: row.state,
+  }));
+};
+
+export const listJammuSrtSites = async (req, res) => {
+  try {
+    if (isExternalPortalRequest(req)) {
+      const companyId = String(req.portalCompanyId || "").trim();
+      if (companyId && companyId !== JAMMU_SRT_COMPANY_ID) {
+        return res.json({
+          success: true,
+          company_id: companyId,
+          assigned_only: false,
+          assignments: [],
+          data: [],
+        });
+      }
+    }
+    const sites = await fetchInstalledSites();
+    const companyId = await portalCompanyId(req);
+    const scope = await surveyScope(req);
+
+    if (scope.managesAll) {
+      const assignments = await assignmentRows({ company_id: companyId });
+      return res.json({
+        success: true,
+        company_id: companyId,
+        assigned_only: false,
+        assignments,
+        data: sites,
       });
     }
 
-    const sites = extractRows(payload)
-      .map((row, index) => normalizeSrtSite(row, index))
-      .filter(Boolean);
-
+    const mine = await prisma.jammuSrtSiteAssignment.findMany({
+      where: { user_id: scope.ownerId },
+      select: { external_site_id: true },
+    });
+    const allowed = new Set(mine.map((row) => String(row.external_site_id)));
     return res.json({
       success: true,
-      company_id: JAMMU_SRT_COMPANY_ID,
-      data: sites,
+      company_id: companyId,
+      assigned_only: true,
+      data: sites.filter((site) => allowed.has(String(site.id))),
     });
   } catch (error) {
     console.error("JAMMU SRT SITES ERROR:", error);
-    return res.status(502).json({
+    return res.status(error.statusCode || 502).json({
       success: false,
-      message: "Installed site list could not be loaded from KLK ERP.",
+      message: error.message || "Installed site list could not be loaded from KLK ERP.",
+    });
+  }
+};
+
+export const listJammuSrtAssignmentTable = async (req, res) => {
+  try {
+    const scope = await surveyScope(req);
+    const companyId = await portalCompanyId(req);
+    const where = scope.managesAll
+      ? { company_id: companyId }
+      : { user_id: scope.ownerId };
+    return res.json({
+      success: true,
+      assigned_only: !scope.managesAll,
+      data: await assignmentRows(where),
+    });
+  } catch (error) {
+    console.error("JAMMU SRT ASSIGNMENT TABLE ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not load assigned sites.",
+    });
+  }
+};
+
+export const listJammuSrtAssignees = async (req, res) => {
+  try {
+    const companyId = await portalCompanyId(req);
+    const users = await prisma.user.findMany({
+      where: {
+        company_id: companyId,
+        role: USER_ROLE_DLE,
+        user_type: "dle",
+        approval_status: 1,
+      },
+      select: { id: true, name: true, email: true, contact_no: true, state: true },
+      orderBy: { name: "asc" },
+    });
+    const regionUsers = users.filter((user) => isJammuOrKashmirUserState(user.state));
+    return res.json({
+      success: true,
+      data: regionUsers.map((user) => ({
+        id: user.id.toString(),
+        name: user.name,
+        email: user.email,
+        contact_no: user.contact_no,
+        state: user.state,
+      })),
+    });
+  } catch (error) {
+    console.error("JAMMU SRT ASSIGNEES ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not load DLEs.",
+    });
+  }
+};
+
+export const saveJammuSrtAssignments = async (req, res) => {
+  try {
+    const companyId = await portalCompanyId(req);
+    const actorId = resolveJwtUserId(req);
+    const userId = clip(req.body?.user_id, 50);
+    const sites = Array.isArray(req.body?.sites) ? req.body.sites : [];
+    const siteRows = sites
+      .map((site) => ({
+        id: clip(site?.id, 100),
+        site_code: clip(site?.site_code, 100) || null,
+        site_name: clip(site?.site_name, 255) || null,
+        district: clip(site?.district, 255) || null,
+        state: clip(site?.state, 50) || null,
+      }))
+      .filter((site) => site.id);
+
+    if (!siteRows.length) {
+      return res.status(422).json({
+        success: false,
+        message: "Select at least one site.",
+      });
+    }
+
+    if (userId) {
+      if (!/^\d+$/.test(userId)) {
+        return res.status(422).json({ success: false, message: "Choose a DLE." });
+      }
+      const dle = await prisma.user.findFirst({
+        where: {
+          id: BigInt(userId),
+          company_id: companyId,
+          role: USER_ROLE_DLE,
+          user_type: "dle",
+          approval_status: 1,
+        },
+        select: { id: true, state: true },
+      });
+      if (!dle || !isJammuOrKashmirUserState(dle.state)) {
+        return res.status(422).json({
+          success: false,
+          message: "Choose an approved DLE registered in Jammu or Kashmir.",
+        });
+      }
+    }
+
+    for (const site of siteRows) {
+      if (!userId) {
+        await prisma.jammuSrtSiteAssignment.deleteMany({
+          where: { company_id: companyId, external_site_id: site.id },
+        });
+        continue;
+      }
+      await prisma.jammuSrtSiteAssignment.upsert({
+        where: {
+          company_id_external_site_id: {
+            company_id: companyId,
+            external_site_id: site.id,
+          },
+        },
+        create: {
+          company_id: companyId,
+          external_site_id: site.id,
+          site_code: site.site_code,
+          site_name: site.site_name,
+          district: site.district,
+          state: site.state,
+          user_id: userId,
+          assigned_by: actorId
+            ? String(actorId)
+            : isExternalPortalRequest(req)
+              ? `portal:${req.portalApiCredentialId || "external"}`
+              : null,
+        },
+        update: {
+          site_code: site.site_code,
+          site_name: site.site_name,
+          district: site.district,
+          state: site.state,
+          user_id: userId,
+          assigned_by: actorId
+            ? String(actorId)
+            : isExternalPortalRequest(req)
+              ? `portal:${req.portalApiCredentialId || "external"}`
+              : null,
+        },
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: userId ? "Sites assigned." : "Sites unassigned.",
+      assignments: await assignmentRows({ company_id: companyId }),
+    });
+  } catch (error) {
+    console.error("JAMMU SRT ASSIGN ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not save site assignments.",
     });
   }
 };
 
 export const listJammuSrtSurveys = async (req, res) => {
   try {
-    const userIds = await visibleUserIds(req);
-    const where = userIds ? { user_id: { in: userIds } } : {};
+    const where = await surveyListWhere(req);
     const rows = await prisma.jammuSrtSurvey.findMany({
       where,
       orderBy: [{ id: "desc" }],
@@ -301,7 +604,7 @@ export const listJammuSrtSurveys = async (req, res) => {
     console.error("JAMMU SRT LIST ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: "Could not load Jammu SRT surveys.",
+      message: "Could not load J&K SRT surveys.",
     });
   }
 };
@@ -313,11 +616,7 @@ export const viewJammuSrtSurvey = async (req, res) => {
       return res.status(404).json({ success: false, message: "Survey not found." });
     }
     const row = await prisma.jammuSrtSurvey.findUnique({ where: { id: BigInt(id) } });
-    if (!row) {
-      return res.status(404).json({ success: false, message: "Survey not found." });
-    }
-    const userIds = await visibleUserIds(req);
-    if (userIds && !userIds.includes(String(row.user_id || ""))) {
+    if (!row || !(await surveyVisible(req, row))) {
       return res.status(404).json({ success: false, message: "Survey not found." });
     }
     return res.json({ success: true, data: withPhotoUrls(req, row) });
@@ -373,8 +672,35 @@ export const storeJammuSrtSurvey = async (req, res) => {
     }
 
     const siteCode = fromList ? clip(normalized.site_code, 100) : clip(req.body?.site_code, 100);
+
+    const scope = await surveyScope(req);
+    if (!scope.managesAll) {
+      if (!fromList) {
+        return res.status(422).json({
+          success: false,
+          message: "You can survey only the installed sites assigned to you.",
+        });
+      }
+      const assigned = await prisma.jammuSrtSiteAssignment.findFirst({
+        where: {
+          external_site_id: clip(normalized.id, 100),
+          user_id: scope.ownerId,
+        },
+        select: { id: true },
+      });
+      if (!assigned) {
+        return res.status(422).json({
+          success: false,
+          message: "This site is not assigned to you.",
+        });
+      }
+    }
+
+    const recordCompany = isExternalPortalRequest(req)
+      ? String(req.portalCompanyId || "").trim() || JAMMU_SRT_COMPANY_ID
+      : JAMMU_SRT_COMPANY_ID;
     const openWhere = {
-      company_id: JAMMU_SRT_COMPANY_ID,
+      company_id: recordCompany,
       approval_status: { not: AMC_DOC_APPROVAL.REJECTED },
     };
     if (fromList) {
@@ -517,7 +843,7 @@ export const storeJammuSrtSurvey = async (req, res) => {
 
     const saved = await prisma.jammuSrtSurvey.create({
       data: {
-        company_id: JAMMU_SRT_COMPANY_ID,
+        company_id: recordCompany,
         user_id: String(userId),
         surveyed_by: clip(actor?.name, 255) || null,
         survey_kind: "post",
@@ -578,14 +904,9 @@ export const storeJammuSrtSurvey = async (req, res) => {
     console.error("JAMMU SRT STORE ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: "Could not save the Jammu SRT survey.",
+      message: "Could not save the J&K SRT survey.",
     });
   }
-};
-
-const surveyVisible = async (req, row) => {
-  const userIds = await visibleUserIds(req);
-  return !userIds || userIds.includes(String(row.user_id || ""));
 };
 
 export const updateJammuSrtApproval = async (req, res) => {
@@ -601,7 +922,7 @@ export const updateJammuSrtApproval = async (req, res) => {
       return res.status(422).json({ success: false, message: "Survey id is required." });
     }
     const existing = await prisma.jammuSrtSurvey.findUnique({ where: { id: BigInt(id) } });
-    if (!existing) {
+    if (!existing || !(await surveyVisible(req, existing))) {
       return res.status(404).json({ success: false, message: "Survey not found." });
     }
     const { approval_status, approval_remarks } = req.body || {};
@@ -616,7 +937,7 @@ export const updateJammuSrtApproval = async (req, res) => {
     }
     const approvalBy =
       String(req.actorUser?.name || req.user?.name || req.user?.email || "").trim() ||
-      resolveJwtUserId(req);
+      (isExternalPortalRequest(req) ? "external portal" : resolveJwtUserId(req));
     const data = buildAmcApprovalUpdateData({
       approval_status,
       approval_remarks,
@@ -710,8 +1031,7 @@ const countBy = (rows, keyFn) => {
 
 export const jammuSrtReport = async (req, res) => {
   try {
-    const userIds = await visibleUserIds(req);
-    const where = userIds ? { user_id: { in: userIds } } : {};
+    const where = await surveyListWhere(req);
     const rows = await prisma.jammuSrtSurvey.findMany({
       where,
       orderBy: [{ id: "desc" }],
@@ -740,7 +1060,7 @@ export const jammuSrtReport = async (req, res) => {
     console.error("JAMMU SRT REPORT ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: "Could not load the Jammu SRT report.",
+      message: "Could not load the J&K SRT report.",
     });
   }
 };

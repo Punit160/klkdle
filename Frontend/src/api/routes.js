@@ -74,10 +74,16 @@ export const pages = {
   },
 
   jammu: {
-    srtDashboard: '/jammu/srt/dashboard',
-    srtForm: '/jammu/srt/form',
-    srtList: '/jammu/srt/list',
-    srtDetails: '/jammu/srt/details',
+    srtDashboard: '/jk/srt/dashboard',
+    srtForm: '/jk/srt/form',
+    srtAssign: '/jk/srt/assign',
+    srtAssigned: '/jk/srt/assigned',
+    srtList: '/jk/srt/list',
+    srtDetails: '/jk/srt/details',
+    preDashboard: '/jk/pre/dashboard',
+    preForm: '/jk/pre/form',
+    preList: '/jk/pre/list',
+    preDetails: '/jk/pre/details',
   },
 }
 
@@ -229,13 +235,23 @@ export const api = {
     paymentExpense: (id) => `/api/bihar/ula/payments/expenses/${id}`,
   },
   jammuSrt: {
-    sites: '/api/jammu/srt/sites',
-    list: '/api/jammu/srt/list',
-    report: '/api/jammu/srt/report',
-    store: '/api/jammu/srt/store',
-    view: (id) => `/api/jammu/srt/${id}`,
-    images: (id) => `/api/jammu/srt/${id}/images`,
-    approval: (id) => `/api/jammu/srt/${id}/approval`,
+    sites: '/api/jk/srt/sites',
+    assignees: '/api/jk/srt/assignees',
+    assignments: '/api/jk/srt/assignments',
+    list: '/api/jk/srt/list',
+    report: '/api/jk/srt/report',
+    store: '/api/jk/srt/store',
+    view: (id) => `/api/jk/srt/${id}`,
+    images: (id) => `/api/jk/srt/${id}/images`,
+    approval: (id) => `/api/jk/srt/${id}/approval`,
+  },
+  jammuPre: {
+    list: '/api/jk/pre/list',
+    report: '/api/jk/pre/report',
+    store: '/api/jk/pre/store',
+    view: (id) => `/api/jk/pre/${id}`,
+    images: (id) => `/api/jk/pre/${id}/images`,
+    approval: (id) => `/api/jk/pre/${id}/approval`,
   },
 }
 

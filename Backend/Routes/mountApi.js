@@ -16,6 +16,9 @@ import portalIntegrationRoutes from "./DLE-Router/portal-integration-router.js";
 import userMasterRoutes from "./DLE-Router/user-master-route.js";
 import vleTeamRoutes from "./DLE-Router/vle-team-route.js";
 import jammuSrtRoutes from "./DLE-Router/jammu-srt-route.js";
+import jammuSrtPublicRoutes from "./DLE-Router/jammu-srt-public-router.js";
+import jammuPreRoutes from "./DLE-Router/jammu-pre-route.js";
+import jammuPrePublicRoutes from "./DLE-Router/jammu-pre-public-router.js";
 import { protect } from "../Middleware/authmiddleware.js";
 import { loadPortalPermissions } from "../Middleware/requirePortalPermission.js";
 import { requireActivePunchIn } from "../Middleware/requireActivePunchIn.js";
@@ -69,7 +72,10 @@ export const mountApiRoutes = (app) => {
   app.use("/api/attendance", attendanceRoutes);
   app.use("/api/bihar/ula", biharUlaPublicRoutes);
   app.use("/api/bihar/ula", ...fieldModuleAuth, biharUlaRoutes);
-  app.use("/api/jammu/srt", ...fieldModuleAuth, jammuSrtRoutes);
+  app.use("/api/jk/srt", jammuSrtPublicRoutes);
+  app.use("/api/jk/srt", ...fieldModuleAuth, jammuSrtRoutes);
+  app.use("/api/jk/pre", jammuPrePublicRoutes);
+  app.use("/api/jk/pre", ...fieldModuleAuth, jammuPreRoutes);
 
   // JSON 404 for unknown API calls (avoids HTML "Cannot POST ..." in browser)
   app.use("/api", (req, res) => {

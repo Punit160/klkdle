@@ -686,3 +686,70 @@ model JammuSrtSurvey {
   @@index([approval_status], map: "jammu_srt_surveys_approval_idx")
   @@map("jammu_srt_surveys")
 }
+
+model JammuSrtSiteAssignment {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  company_id       String    @db.VarChar(100)
+  external_site_id String    @db.VarChar(100)
+  site_code        String?   @db.VarChar(100)
+  site_name        String?   @db.VarChar(255)
+  district         String?   @db.VarChar(255)
+  state            String?   @db.VarChar(50)
+  user_id          String    @db.VarChar(50)
+  assigned_by      String?   @db.VarChar(50)
+  created_at       DateTime? @default(now()) @db.Timestamp(0)
+  updated_at       DateTime? @default(now()) @db.Timestamp(0)
+
+  @@unique([company_id, external_site_id], map: "jammu_srt_site_assign_site_uq")
+  @@index([company_id, user_id], map: "jammu_srt_site_assign_user_idx")
+  @@map("jammu_srt_site_assignments")
+}
+
+model JammuPreSurvey {
+  id                   BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  company_id           String    @db.VarChar(100)
+  user_id              String?   @db.VarChar(50)
+  surveyed_by          String?   @db.VarChar(255)
+  site_key             String    @db.VarChar(255)
+  state                String    @db.VarChar(20)
+  district             String    @db.VarChar(255)
+  department           String    @db.VarChar(255)
+  building_name        String    @db.VarChar(255)
+  address              String    @db.Text
+  latitude             String?   @db.VarChar(50)
+  longitude            String?   @db.VarChar(50)
+  nodal_name           String    @db.VarChar(255)
+  nodal_designation    String?   @db.VarChar(255)
+  nodal_contact        String    @db.VarChar(20)
+  consumer_id          String    @db.VarChar(100)
+  consumer_name        String    @db.VarChar(255)
+  sanctioned_load      String    @db.VarChar(50)
+  shadow_free_area     String    @db.VarChar(50)
+  substation_type      String    @db.VarChar(20)
+  substation_capacity  String    @db.VarChar(50)
+  meter_type           String    @db.VarChar(20)
+  meter_supply         String?   @db.VarChar(10)
+  meter_status         String?   @db.VarChar(20)
+  billing_basis        String    @db.VarChar(20)
+  average_consumption  String?   @db.VarChar(50)
+  connected_load       String?   @db.VarChar(50)
+  connection_type      String    @db.VarChar(20)
+  existing_spp         Int       @default(0) @db.TinyInt
+  existing_spp_detail  String?   @db.VarChar(255)
+  proposed_capacity    String    @db.VarChar(50)
+  terrace_image        String?   @db.VarChar(500)
+  meter_image          String?   @db.VarChar(500)
+  bill_image           String?   @db.VarChar(500)
+  approval_status      Int       @default(0) @db.TinyInt
+  approval_date        DateTime? @db.Timestamp(0)
+  approval_remarks     String?   @db.Text
+  approval_by          String?   @db.VarChar(255)
+  created_at           DateTime? @default(now()) @db.Timestamp(0)
+  updated_at           DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([company_id], map: "jammu_pre_surveys_company_idx")
+  @@index([user_id], map: "jammu_pre_surveys_user_idx")
+  @@index([site_key], map: "jammu_pre_surveys_site_idx")
+  @@index([approval_status], map: "jammu_pre_surveys_approval_idx")
+  @@map("jammu_pre_surveys")
+}

@@ -173,7 +173,7 @@ const JammuSrtList = () => {
         ...row,
         approval_label: getAmcApprovalLabel(row.approval_status),
       })),
-      `Jammu_SRT_Surveys_${Date.now()}.csv`
+      `JK_SRT_Surveys_${Date.now()}.csv`
     )
   }
 
@@ -192,7 +192,7 @@ const JammuSrtList = () => {
           <div className="card-body">
             <div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
               <div>
-                <h4 className="mb-1">Jammu SRT surveys</h4>
+                <h4 className="mb-1">J&K SRT surveys</h4>
                 <p className="text-muted mb-0">
                   A site can be surveyed again only after its current survey is rejected.
                 </p>

@@ -30,7 +30,8 @@ const MODULE_LABELS = {
   up_offgrid_amc: 'UP off grid AMC',
   up_ongrid_amc: 'UP on grid AMC',
   bihar_ula: 'Bihar ULA',
-  jammu_srt: 'Jammu SRT',
+  jammu_srt: 'J&K SRT Survey',
+  jammu_pre: 'J&K SRT Pre Survey',
   vle: 'VLE team',
   other: 'Other',
 }

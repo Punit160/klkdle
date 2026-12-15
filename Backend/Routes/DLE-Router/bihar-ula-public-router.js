@@ -1,20 +1,25 @@
 import express from "express";
 import { attachPortalCompanyOrSkipRouter } from "../../Utils/portalCompany.js";
 import {
+  bindPortalWriteActor,
   portalExternalAuth,
   requireExternalApproveApi,
   requirePortalApiScope,
 } from "../../Middleware/portalExternalAuth.js";
 import {
+  biharUlaFirstVisitUpload,
   biharUlaInspectionUpload,
   biharUlaPortalEditUpload,
+  biharUlaSecondVisitUpload,
 } from "../../Middleware/biharUlaUploadMiddleware.js";
 import {
+  createBiharUlaFirstVisit,
   downloadBiharUlaImagesZip,
   getBiharUlaReport,
   getBiharUlaSurvey,
   listBiharUlaSurveys,
   updateBiharUlaApproval,
+  updateBiharUlaSecondVisit,
   updateBiharUlaSurveyPortal,
 } from "../../Controller/DLE-Controller/Bihar-ULA/bihar-ula-controller.js";
 import {
@@ -75,6 +80,20 @@ router.post("/inspection/:id/approval", ...approveStack, updateBiharUlaInspectio
 router.patch("/inspection/:id/approval", ...approveStack, updateBiharUlaInspectionApproval);
 router.get("/inspection/:id/download-images", ...readStack, downloadBiharUlaInspectionImagesZip);
 router.get("/inspection/:id", ...readStack, getBiharUlaInspection);
+router.post(
+  "/store",
+  ...writeStack,
+  biharUlaFirstVisitUpload,
+  bindPortalWriteActor,
+  createBiharUlaFirstVisit
+);
+router.patch(
+  "/:id/second-visit",
+  ...writeStack,
+  biharUlaSecondVisitUpload,
+  bindPortalWriteActor,
+  updateBiharUlaSecondVisit
+);
 router.get("/list", ...readStack, listBiharUlaSurveys);
 router.get("/report", ...readStack, getBiharUlaReport);
 router.get("/approval/list", ...readStack, listBiharUlaSurveys);

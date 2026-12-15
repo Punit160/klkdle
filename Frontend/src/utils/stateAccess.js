@@ -1,7 +1,7 @@
 import { pages } from '../api/routes'
 import { userCanManagePortalAccess } from './portalAccess'
 import { userCanAccessPagePath } from './portalModuleAccess'
-import { userIsAdmin, userIsDle } from './userRoles'
+import { userCanManageAllWork, userIsAdmin, userIsDle } from './userRoles'
 
 const STATE_GROUPS = {
   bihar: ['bihar', 'br', '2'],
@@ -44,9 +44,10 @@ export const userHasStateAccess = (_user, _stateKey) => true
 
 const filterMenuItemByPortal = (user, item) => {
   if (Array.isArray(item.dropdownMenu) && item.dropdownMenu.length) {
-    const dropdownMenu = item.dropdownMenu.filter((sub) =>
-      userCanAccessPagePath(user, sub.path)
-    )
+    const dropdownMenu = item.dropdownMenu.filter((sub) => {
+      if (sub.managerOnly && !userCanManageAllWork(user)) return false
+      return userCanAccessPagePath(user, sub.path)
+    })
     if (!dropdownMenu.length) return null
     return { ...item, dropdownMenu }
   }
@@ -123,11 +124,16 @@ const stateHubConfig = {
     ],
   },
   jammu: {
-    title: 'Jammu SRT',
+    title: 'J&K SRT',
     items: [
       { label: 'SRT dashboard', path: pages.jammu.srtDashboard, desc: 'Survey counts, approval, districts, and reports' },
-      { label: 'Do SRT survey', path: pages.jammu.srtForm, desc: 'Post survey of an installed site, or add a site that is not in the list' },
-      { label: 'SRT surveys', path: pages.jammu.srtList, desc: 'View, export, and approve Jammu SRT surveys' },
+      { label: 'Assign SRT sites', path: pages.jammu.srtAssign, desc: 'Assign installed sites to a DLE', managerOnly: true },
+      { label: 'Assigned sites', path: pages.jammu.srtAssigned, desc: 'Sites assigned for J&K SRT survey' },
+      { label: 'Do SRT survey', path: pages.jammu.srtForm, desc: 'Survey an installed site assigned to you' },
+      { label: 'SRT surveys', path: pages.jammu.srtList, desc: 'View, export, and approve J&K SRT surveys' },
+      { label: 'J&K SRT pre survey dashboard', path: pages.jammu.preDashboard, desc: 'Building pre survey counts and approval for Jammu and Kashmir' },
+      { label: 'Do J&K SRT pre survey', path: pages.jammu.preForm, desc: 'Survey a government building in Jammu or Kashmir before installation' },
+      { label: 'J&K SRT pre surveys', path: pages.jammu.preList, desc: 'View and approve J&K SRT pre surveys' },
     ],
   },
 }
@@ -137,7 +143,10 @@ export const getStateHubSections = (user) => {
     .map((key) => {
       const section = stateHubConfig[key]
       if (!section) return null
-      const items = section.items.filter((item) => userCanAccessPagePath(user, item.path))
+      const items = section.items.filter((item) => {
+        if (item.managerOnly && !userCanManageAllWork(user)) return false
+        return userCanAccessPagePath(user, item.path)
+      })
       return items.length ? { ...section, items } : null
     })
     .filter(Boolean)

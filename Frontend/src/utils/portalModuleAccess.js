@@ -24,6 +24,8 @@ import {
   PORTAL_VLE_ADD,
   PORTAL_JAMMU_SRT_ADD,
   PORTAL_JAMMU_SRT_READ,
+  PORTAL_JAMMU_PRE_ADD,
+  PORTAL_JAMMU_PRE_READ,
 } from '../constants/portalPermissions'
 import { userCanAccessPortalModule } from './portalAccess'
 
@@ -69,9 +71,15 @@ export const PAGE_PATH_PORTAL_PERMISSIONS = {
   [pages.up.ongridAmcDetails]: [PORTAL_UP_ONGRID_AMC_READ],
   [pages.myTeam]: [PORTAL_VLE_ADD],
   [pages.jammu.srtDashboard]: [PORTAL_JAMMU_SRT_READ],
+  [pages.jammu.srtAssign]: [PORTAL_JAMMU_SRT_READ],
+  [pages.jammu.srtAssigned]: [PORTAL_JAMMU_SRT_READ],
   [pages.jammu.srtForm]: [PORTAL_JAMMU_SRT_ADD],
   [pages.jammu.srtList]: [PORTAL_JAMMU_SRT_READ],
   [pages.jammu.srtDetails]: [PORTAL_JAMMU_SRT_READ, PORTAL_JAMMU_SRT_ADD],
+  [pages.jammu.preDashboard]: [PORTAL_JAMMU_PRE_READ],
+  [pages.jammu.preForm]: [PORTAL_JAMMU_PRE_ADD],
+  [pages.jammu.preList]: [PORTAL_JAMMU_PRE_READ],
+  [pages.jammu.preDetails]: [PORTAL_JAMMU_PRE_READ, PORTAL_JAMMU_PRE_ADD],
 }
 
 export const userCanAccessPagePath = (user, path) => {

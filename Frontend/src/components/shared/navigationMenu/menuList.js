@@ -210,17 +210,30 @@ export const menuList = [
     },
     {
         id: "jammu",
-        state: "Jammu",
+        state: "J&K",
         items: [
             {
                 id: 1,
-                name: "Jammu SRT Survey",
+                name: "J&K SRT Survey",
                 path: "#",
                 icon: "feather-sun",
                 dropdownMenu: [
                     { id: 1, name: "Dashboard", path: pages.jammu.srtDashboard },
-                    { id: 2, name: "Do survey", path: pages.jammu.srtForm },
-                    { id: 3, name: "Survey table", path: pages.jammu.srtList },
+                    { id: 2, name: "Assign sites", path: pages.jammu.srtAssign, managerOnly: true },
+                    { id: 3, name: "Assigned sites", path: pages.jammu.srtAssigned },
+                    { id: 4, name: "Do survey", path: pages.jammu.srtForm },
+                    { id: 5, name: "Survey table", path: pages.jammu.srtList },
+                ],
+            },
+            {
+                id: 2,
+                name: "J&K SRT Pre Survey",
+                path: "#",
+                icon: "feather-clipboard",
+                dropdownMenu: [
+                    { id: 1, name: "Dashboard", path: pages.jammu.preDashboard },
+                    { id: 2, name: "Do pre survey", path: pages.jammu.preForm },
+                    { id: 3, name: "Pre survey table", path: pages.jammu.preList },
                 ],
             },
         ],

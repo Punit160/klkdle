@@ -8,9 +8,13 @@ import {
 
 } from "../../Controller/DLE-Controller/amc-approval-controller.js";
 
-import { getAllDistricts as getBiharDistricts, getAmcDocuments as getBiharAmcDocuments } from "../../Controller/DLE-Controller/Bihar-SSL/Bihar_amc_controller.js";
+import { getAllDistricts as getBiharDistricts, getAmcDocuments as getBiharAmcDocuments, createAmcDocument as createBiharAmcDocument } from "../../Controller/DLE-Controller/Bihar-SSL/Bihar_amc_controller.js";
 
-import { getAllDistricts as getUpDistricts, getAmcDocuments as getUpAmcDocuments } from "../../Controller/DLE-Controller/UP-SSL/UP_amc_controller.js";
+import { getAllDistricts as getUpDistricts, getAmcDocuments as getUpAmcDocuments, createAmcDocument as createUpAmcDocument } from "../../Controller/DLE-Controller/UP-SSL/UP_amc_controller.js";
+
+import { biharAmcUpload } from "../../Middleware/biharAmcUploadMiddleware.js";
+
+import { upAmcUpload } from "../../Middleware/upAmcUploadMiddleware.js";
 
 import { attachPortalCompanyOrSkipRouter } from "../../Utils/portalCompany.js";
 
@@ -21,6 +25,8 @@ import {
   requireExternalApproveApi,
 
   requirePortalApiScope,
+
+  bindPortalWriteActor,
 
 } from "../../Middleware/portalExternalAuth.js";
 
@@ -46,6 +52,24 @@ export const createAmcApprovalRouter = (region) => {
     requirePortalApiScope("read"),
 
   ];
+
+  const writeStack = [
+
+    attachPortalCompanyOrSkipRouter,
+
+    portalExternalAuth,
+
+    requirePortalApiScope("write"),
+
+  ];
+
+  const createDocument = region === "up" ? createUpAmcDocument : createBiharAmcDocument;
+  const upload = region === "up" ? upAmcUpload : biharAmcUpload;
+
+  router.post("/store", ...writeStack, ...upload, bindPortalWriteActor, createDocument);
+  if (region === "up") {
+    router.post("/create", ...writeStack, ...upload, bindPortalWriteActor, createDocument);
+  }
 
 
 

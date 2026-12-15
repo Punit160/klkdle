@@ -21,6 +21,7 @@ import {
 } from "react-icons/fa";
 
 import "../../styles/DLE/dle-Register-form.css";
+import { INDIA_STATES } from "../../constants/indiaStates";
 
 const documentFields = [
   {
@@ -403,11 +404,11 @@ const handleSubmit = async (e) => {
                       onChange={handleInputChange}
                     >
                       <option value="">Select State</option>
-                      <option value="Bihar">Bihar</option>
-                      <option value="Uttar Pradesh">Uttar Pradesh</option>
-                      <option value="Jharkhand">Jharkhand</option>
-                      <option value="Delhi">Delhi</option>
-                      <option value="Haryana">Haryana</option>
+                      {INDIA_STATES.map((stateName) => (
+                        <option key={stateName} value={stateName}>
+                          {stateName}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

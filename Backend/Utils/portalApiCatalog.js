@@ -573,6 +573,219 @@ export const PORTAL_API_ROUTE_CATALOG = [
     description:
       "User-wise work. ?month=YYYY-MM returns each working day. ?date=YYYY-MM-DD returns that day's sites, GPS, and distance. Optional ?user_id=",
   },
+  {
+    module: "bihar_ssl_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/bihar/amc/store",
+    description:
+      "Create a Bihar SSL AMC document, same fields as the admin upload. Multipart. Send user_id of the DLE. Company comes from the API key.",
+  },
+  {
+    module: "up_ssl_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/store",
+    description:
+      "Create a UP SSL AMC document, same fields as the admin upload. Multipart. Send user_id of the DLE. Company comes from the API key.",
+  },
+  {
+    module: "bihar_light_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/bihar/amc/light/store",
+    description:
+      "Create a Bihar field visit, same photos and fields as the admin form. Send user_id of the DLE.",
+  },
+  {
+    module: "up_light_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/light/store",
+    description: "Create a UP field visit. Send user_id of the DLE.",
+  },
+  {
+    module: "up_kusumc_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/kusumc/store",
+    description: "Create a UP KUSUM-C field visit. Send user_id of the DLE.",
+  },
+  {
+    module: "up_powerpack_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/powerpack/store",
+    description: "Create a UP power pack field visit. Send user_id of the DLE.",
+  },
+  {
+    module: "up_offgrid_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/offgrid/store",
+    description: "Create a UP off grid field visit. Send user_id of the DLE.",
+  },
+  {
+    module: "up_ongrid_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/up/amc/ongrid/store",
+    description: "Create a UP on grid field visit. Send user_id of the DLE.",
+  },
+  {
+    module: "light_amc",
+    scope: "write",
+    method: "POST",
+    path: "/api/light-amc/store",
+    description:
+      "Create a field visit. Pass region in the body (bihar, up, kusumc, powerpack, offgrid, ongrid) and user_id of the DLE.",
+  },
+  {
+    module: "bihar_ula",
+    scope: "write",
+    method: "POST",
+    path: "/api/bihar/ula/store",
+    description:
+      "Create a Bihar ULA first visit, same fields and photos as the form. Send user_id of the DLE.",
+  },
+  {
+    module: "bihar_ula",
+    scope: "write",
+    method: "PATCH",
+    path: "/api/bihar/ula/:id/second-visit",
+    description: "Save the ULA second visit. Send user_id of the DLE in this company.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/list",
+    description: "All J&K SRT surveys for this company, the same table an admin sees.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/report",
+    description: "J&K SRT dashboard totals for this company.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/sites",
+    description: "Installed J&K SRT sites, including which DLE each site is assigned to.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/assignments",
+    description: "Assigned J&K SRT sites for this company.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/assignees",
+    description: "Approved Jammu and Kashmir DLEs who can receive a site.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/:id",
+    description: "One J&K SRT survey, including photo URLs.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/srt/:id/images",
+    description: "Download the J&K SRT survey photos as a ZIP.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "write",
+    method: "POST",
+    path: "/api/jk/srt/store",
+    description:
+      "Create a J&K SRT survey, same fields and photos as the form. Send user_id of the DLE. An API key can survey any installed site, the same as an admin.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "write",
+    method: "PUT",
+    path: "/api/jk/srt/assignments",
+    description:
+      "Assign sites to one DLE, or clear them. Body: user_id (empty to unassign) and sites[].",
+  },
+  {
+    module: "jammu_srt",
+    scope: "approve",
+    method: "POST",
+    path: "/api/jk/srt/approval/status",
+    description:
+      "Approve or reject a J&K SRT survey. Body: id, approval_status 1 or 2. Remarks are required when rejecting.",
+  },
+  {
+    module: "jammu_srt",
+    scope: "approve",
+    method: "PATCH",
+    path: "/api/jk/srt/:id/approval",
+    description: "Same approve or reject, with the survey id in the URL.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/pre/list",
+    description: "All J&K SRT pre surveys for Jammu and Kashmir in this company, the same table an admin sees.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/pre/report",
+    description: "J&K SRT Pre Survey dashboard totals for this company.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/pre/:id",
+    description: "One J&K SRT pre survey, including terrace, meter, and electricity bill photo URLs.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "read",
+    method: "GET",
+    path: "/api/jk/pre/:id/images",
+    description: "Download terrace, meter, and electricity bill photos as a ZIP.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "write",
+    method: "POST",
+    path: "/api/jk/pre/store",
+    description:
+      "Create a J&K SRT pre survey for a building in Jammu or Kashmir. Multipart fields match the form. Photos: terrace_image, meter_image, bill_image. Send user_id of the DLE.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "approve",
+    method: "POST",
+    path: "/api/jk/pre/approval/status",
+    description:
+      "Approve or reject a J&K SRT pre survey. Body: id, approval_status 1 or 2. Remarks are required when rejecting.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "approve",
+    method: "PATCH",
+    path: "/api/jk/pre/:id/approval",
+    description: "Same approve or reject, with the survey id in the URL.",
+  },
 ];
 
 export const credentialAllowsScope = (scopes, requiredScope) => {

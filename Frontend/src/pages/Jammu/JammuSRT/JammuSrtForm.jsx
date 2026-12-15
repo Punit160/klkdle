@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '@/components/shared/pageHeader/PageHeader'
 import CameraCapture from '@/components/shared/CameraCapture'
 import SelectDropdown from '@/components/shared/SelectDropdown'
@@ -32,8 +32,10 @@ const emptySite = {
 
 const JammuSrtForm = () => {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [addingNew, setAddingNew] = useState(false)
   const [sites, setSites] = useState([])
+  const [assignedOnly, setAssignedOnly] = useState(true)
   const [sitesError, setSitesError] = useState('')
   const [sitesLoading, setSitesLoading] = useState(false)
   const [stateFilter, setStateFilter] = useState('')
@@ -64,6 +66,7 @@ const JammuSrtForm = () => {
       .then((res) => {
         if (cancelled) return
         setSites(Array.isArray(res?.data?.data) ? res.data.data : [])
+        setAssignedOnly(Boolean(res?.data?.assigned_only))
       })
       .catch((err) => {
         if (cancelled) return
@@ -77,6 +80,16 @@ const JammuSrtForm = () => {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    const siteId = params.get('site')
+    if (!siteId || !sites.length) return
+    const site = sites.find((item) => String(item.id) === siteId)
+    if (!site) return
+    setAddingNew(false)
+    setStateFilter(String(site.state || '').toLowerCase())
+    setSelectedSite(site)
+  }, [params, sites])
 
   const capacity = addingNew ? manual.capacity : selectedSite?.capacity || ''
   const fireRequired =
@@ -138,8 +151,16 @@ const JammuSrtForm = () => {
     if (submitting) return
     setSubmitError('')
 
+    if (assignedOnly && addingNew) {
+      setSubmitError('You can survey only the installed sites assigned to you.')
+      return
+    }
     if (!addingNew && !selectedSite) {
-      setSubmitError('Select an installed site, or add the site if it is not in the list.')
+      setSubmitError(
+        assignedOnly
+          ? 'Select an installed site assigned to you.'
+          : 'Select an installed site, or add the site if it is not in the list.'
+      )
       return
     }
     if (addingNew && !manual.site_name.trim()) {
@@ -262,9 +283,11 @@ const JammuSrtForm = () => {
           <div className="col-12">
             <div className="card">
               <div className="card-body">
-                <h4 className="mb-1">Jammu SRT post survey</h4>
+                <h4 className="mb-1">J&K SRT Survey</h4>
                 <p className="text-muted mb-3">
-                  Choose an installed site from Jammu or Kashmir. If the site is not in the list, add it here.
+                  {assignedOnly
+                    ? `Choose one of the ${sites.length} installed site${sites.length === 1 ? '' : 's'} assigned to you.`
+                    : 'Choose an installed site from Jammu or Kashmir. If the site is not in the list, add it here.'}{' '}
                   Keep GPS on before taking photos. A site that already has a pending or approved survey can be surveyed again only after that survey is rejected.
                 </p>
 
@@ -272,6 +295,11 @@ const JammuSrtForm = () => {
                   <div className="mb-4">
                       {sitesLoading ? <p className="text-muted">Loading installed sites…</p> : null}
                       {sitesError ? <div className="alert alert-warning">{sitesError}</div> : null}
+                      {!sitesLoading && !sitesError && assignedOnly && sites.length === 0 ? (
+                        <div className="alert alert-info">
+                          No J&K SRT sites are assigned to you yet. An admin or manager assigns the sites you can survey.
+                        </div>
+                      ) : null}
                       <div className="row g-3">
                         <div className="col-md-4">
                           <label className="form-label">State</label>
@@ -305,13 +333,17 @@ const JammuSrtForm = () => {
                                   : null
                               }
                               onSelectOption={(option) => setSelectedSite(option?.site || null)}
-                              listAction={{
-                                label: 'Site is not in the list? Add it',
-                                onSelect: () => {
-                                  setAddingNew(true)
-                                  setSelectedSite(null)
-                                },
-                              }}
+                              listAction={
+                                assignedOnly
+                                  ? undefined
+                                  : {
+                                      label: 'Site is not in the list? Add it',
+                                      onSelect: () => {
+                                        setAddingNew(true)
+                                        setSelectedSite(null)
+                                      },
+                                    }
+                              }
                             />
                           ) : (
                             <select className="form-select" disabled defaultValue="">
@@ -343,6 +375,7 @@ const JammuSrtForm = () => {
                           ) : null}
                         </div>
                       ) : null}
+                      {assignedOnly ? null : (
                       <button
                         type="button"
                         className="srt-add-site"
@@ -353,7 +386,8 @@ const JammuSrtForm = () => {
                       >
                         {addingNew ? 'Choose a site from the list' : 'Site is not in the list? Add it'}
                       </button>
-                      {addingNew ? (
+                      )}
+                      {addingNew && !assignedOnly ? (
                         <div className="row g-3 mt-1">
                           <div className="col-md-6">
                             <label className="form-label">Site / building name</label>

@@ -74,7 +74,7 @@ const JammuSrtDashboard = () => {
         if (!cancelled) setReport({ ...EMPTY, ...(res?.data?.data || {}) })
       })
       .catch((err) => {
-        if (!cancelled) setError(getApiErrorMessage(err, 'Could not load the Jammu SRT report.'))
+        if (!cancelled) setError(getApiErrorMessage(err, 'Could not load the J&K SRT report.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -115,7 +115,7 @@ const JammuSrtDashboard = () => {
         ...row,
         approval_label: getAmcApprovalLabel(row.approval_status),
       })),
-      `Jammu_SRT_Report_${Date.now()}.csv`
+      `JK_SRT_Report_${Date.now()}.csv`
     )
   }
 
@@ -132,9 +132,9 @@ const JammuSrtDashboard = () => {
       <div className="main-content">
         <div className="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
           <div>
-            <h4 className="mb-1">Jammu SRT dashboard</h4>
+            <h4 className="mb-1">J&K SRT dashboard</h4>
             <p className="text-muted mb-0">
-              {seesAll ? 'All Jammu SRT surveys in this portal.' : 'Surveys from your team.'}
+              {seesAll ? 'All J&K SRT surveys in this portal.' : 'Surveys from your team.'}
               {' '}A new survey of a site is allowed only after the current survey is rejected.
             </p>
           </div>

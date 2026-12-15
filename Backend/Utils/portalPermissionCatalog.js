@@ -300,11 +300,11 @@ export const PORTAL_PERMISSION_CATALOG = [
 
     key: "portal.jammu.srt.read",
 
-    label: "Jammu SRT — view",
+    label: "J&K SRT Survey — view",
 
     module: "jammu_srt",
 
-    description: "View Jammu SRT pre and post surveys.",
+    description: "View J&K SRT surveys for Jammu and Kashmir.",
 
   },
 
@@ -312,11 +312,35 @@ export const PORTAL_PERMISSION_CATALOG = [
 
     key: "portal.jammu.srt.add",
 
-    label: "Jammu SRT — add",
+    label: "J&K SRT Survey — add",
 
     module: "jammu_srt",
 
-    description: "Do a Jammu SRT pre survey or post survey.",
+    description: "Do a J&K SRT survey for a site in Jammu or Kashmir.",
+
+  },
+
+  {
+
+    key: "portal.jammu.pre.read",
+
+    label: "J&K SRT Pre Survey — view",
+
+    module: "jammu_pre",
+
+    description: "View J&K SRT pre surveys for Jammu and Kashmir, photos, and the dashboard.",
+
+  },
+
+  {
+
+    key: "portal.jammu.pre.add",
+
+    label: "J&K SRT Pre Survey — add",
+
+    module: "jammu_pre",
+
+    description: "Submit a J&K SRT pre survey for a building in Jammu or Kashmir.",
 
   },
 

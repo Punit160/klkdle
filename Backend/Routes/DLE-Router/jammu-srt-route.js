@@ -8,8 +8,11 @@ import {
 import {
   downloadJammuSrtImagesZip,
   jammuSrtReport,
+  listJammuSrtAssignees,
+  listJammuSrtAssignmentTable,
   listJammuSrtSites,
   listJammuSrtSurveys,
+  saveJammuSrtAssignments,
   storeJammuSrtSurvey,
   updateJammuSrtApproval,
   viewJammuSrtSurvey,
@@ -24,7 +27,10 @@ const canOpen = requireAnyPortalPermission([
   "portal.jammu.srt.add",
 ]);
 
-router.get("/sites", canAdd, listJammuSrtSites);
+router.get("/sites", canOpen, listJammuSrtSites);
+router.get("/assignees", canRead, requireAdminOrPortalManager, listJammuSrtAssignees);
+router.get("/assignments", canOpen, listJammuSrtAssignmentTable);
+router.put("/assignments", canRead, requireAdminOrPortalManager, saveJammuSrtAssignments);
 router.get("/list", canRead, listJammuSrtSurveys);
 router.get("/report", canRead, jammuSrtReport);
 router.post("/store", canAdd, jammuSrtSurveyUpload, persistObjectUploads, storeJammuSrtSurvey);

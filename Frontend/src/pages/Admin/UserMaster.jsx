@@ -16,6 +16,7 @@ import localApi from '../../api/localApi'
 import { app } from '../../api/routes'
 import { getUser } from '../../utils/auth'
 import { resolveUploadUrl } from '../../utils/uploadUrl'
+import { INDIA_STATES } from '../../constants/indiaStates'
 import { isSoftwareAssignablePortalRole } from '../../constants/portalPermissions'
 import { approvalStatusLabel, roleLabel, userIsAdmin, USER_ROLE_DEFAULT, USER_ROLE_VLE } from '../../utils/userRoles'
 
@@ -151,12 +152,11 @@ const UserDocumentUpload = ({ label, fieldKey, storedPath, draftFile, onPick }) 
   )
 }
 
-const STATE_FILTER_OPTIONS = [
-  { value: '', label: 'All states' },
-  { value: 'Bihar', label: 'Bihar' },
-  { value: 'Uttar Pradesh', label: 'Uttar Pradesh' },
-  { value: 'UP', label: 'UP' },
-]
+const stateSelectOptions = (current) => {
+  const value = String(current || '').trim()
+  if (value && !INDIA_STATES.includes(value)) return [value, ...INDIA_STATES]
+  return INDIA_STATES
+}
 
 const buildUserFormData = (form, fileDrafts, adminCompanyId) => {
   const fd = new FormData()
@@ -405,9 +405,10 @@ const UserMaster = () => {
                     value={filterState}
                     onChange={(e) => setFilterState(e.target.value)}
                   >
-                    {STATE_FILTER_OPTIONS.map((opt) => (
-                      <option key={opt.value || 'all'} value={opt.value}>
-                        {opt.label}
+                    <option value="">All states</option>
+                    {INDIA_STATES.map((stateName) => (
+                      <option key={stateName} value={stateName}>
+                        {stateName}
                       </option>
                     ))}
                   </select>
@@ -658,7 +659,14 @@ const UserMaster = () => {
                 </div>
                 <div className="col-md-3">
                   <label className="form-label">State</label>
-                  <input className="form-control" name="state" value={form.state} onChange={onChange} />
+                  <select className="form-select" name="state" value={form.state} onChange={onChange}>
+                    <option value="">Select state</option>
+                    {stateSelectOptions(form.state).map((stateName) => (
+                      <option key={stateName} value={stateName}>
+                        {stateName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="col-md-3">
                   <label className="form-label">District</label>

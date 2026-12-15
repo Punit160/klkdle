@@ -11,8 +11,14 @@ export const isUserMasterAdmin = (user) =>
 export const isDleUser = (user) =>
   Number(user?.role ?? USER_ROLE_DEFAULT) === USER_ROLE_DLE;
 
+/** API key calls from another portal. Company still comes from that key. */
+export const isExternalPortalRequest = (req) =>
+  req?.portalAuthMode === "api_key" || req?.portalAuthMode === "legacy_company_id";
+
 export const requestSeesAllPortalData = (req) =>
   isUserMasterAdmin(req?.user) || Boolean(req?.portalSeesAllData);
 
 export const requestCanManageAllWork = (req) =>
-  isUserMasterAdmin(req?.user) || (req?.portalRoleKinds || []).includes("manager");
+  isExternalPortalRequest(req) ||
+  isUserMasterAdmin(req?.user) ||
+  (req?.portalRoleKinds || []).includes("manager");

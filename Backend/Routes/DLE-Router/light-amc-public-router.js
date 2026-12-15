@@ -1,13 +1,16 @@
 import express from "express";
 import { attachPortalCompanyOrSkipRouter } from "../../Utils/portalCompany.js";
 import {
+  bindPortalWriteActor,
   portalExternalAuth,
   requireExternalApproveApi,
   requirePortalApiScope,
 } from "../../Middleware/portalExternalAuth.js";
+import { lightAmcUpload } from "../../Middleware/lightAmcUploadMiddleware.js";
 import {
   getLightAmcById,
   getLightAmcs,
+  storeLightAmc,
 } from "../../Controller/DLE-Controller/light-amc-controller.js";
 import {
   getLightAmcsForApproval,
@@ -19,6 +22,12 @@ const readStack = [
   attachPortalCompanyOrSkipRouter,
   portalExternalAuth,
   requirePortalApiScope("read"),
+];
+
+const writeStack = [
+  attachPortalCompanyOrSkipRouter,
+  portalExternalAuth,
+  requirePortalApiScope("write"),
 ];
 
 const mountLightAmcApprovalRoutes = (router, pathPrefix = "", before = []) => {
@@ -47,6 +56,13 @@ const mountLightAmcApprovalRoutes = (router, pathPrefix = "", before = []) => {
 
 const lightAmcReadRouter = express.Router();
 
+lightAmcReadRouter.post(
+  "/store",
+  ...writeStack,
+  ...lightAmcUpload,
+  bindPortalWriteActor,
+  storeLightAmc
+);
 lightAmcReadRouter.get("/get", ...readStack, getLightAmcs);
 lightAmcReadRouter.get("/list", ...readStack, getLightAmcs);
 lightAmcReadRouter.get("/view/:id", ...readStack, getLightAmcById);
@@ -64,6 +80,14 @@ export const createRegionalLightAmcPortalRouter = (region, segment = "light") =>
     next();
   };
 
+  router.post(
+    `/${segment}/store`,
+    ...writeStack,
+    setRegion,
+    ...lightAmcUpload,
+    bindPortalWriteActor,
+    storeLightAmc
+  );
   router.get(`/${segment}/list`, ...readStack, setRegion, getLightAmcs);
   router.get(`/${segment}/get`, ...readStack, setRegion, getLightAmcs);
   router.get(`/${segment}/view/:id`, ...readStack, setRegion, getLightAmcById);

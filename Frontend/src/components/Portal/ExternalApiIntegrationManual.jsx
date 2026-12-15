@@ -16,6 +16,8 @@ const MODULE_LABELS = {
   bihar_ula_inspection: 'Bihar ULA Inspection',
   attendance: 'Attendance (all company users)',
   integration: 'Integration',
+  jammu_srt: 'J&K SRT Survey',
+  jammu_pre: 'J&K SRT Pre Survey',
 }
 
 const scopeBadgeClass = (scope) => {
@@ -130,7 +132,10 @@ const ExternalApiIntegrationManual = ({
       <h6 className="mb-2">Integration manual (for the other portal)</h6>
       <p className="fs-13 text-muted mb-3">
         Share this with developers who connect using the API key and secret password from the table
-        below. They must send both on every request — no DLE user login required.
+        below. They must send both on every request — no DLE user login required. A key with{' '}
+        <strong>all</strong> can view the company the way an admin does, create records, and approve
+        them. Create calls send <span className="font-monospace">user_id</span> of the DLE the record
+        belongs to. The company comes from the key.
       </p>
 
       <div className="row g-3 mb-3">

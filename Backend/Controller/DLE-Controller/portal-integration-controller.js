@@ -7,10 +7,12 @@ import {
 import { getPublicBaseUrl } from "../../Utils/publicUrl.js";
 
 export const PORTAL_API_SCOPE_DESCRIPTIONS = {
-  [PORTAL_API_SCOPE_ALL]: "Full access — every endpoint in the catalog (read + approve).",
-  read: "GET only — lists, views, downloads, pending approval queues.",
-  approve: "POST — approve or reject uploads (use together with read).",
-  write: "PATCH and POST — correct Bihar ULA surveys and submit ULA site inspections.",
+  [PORTAL_API_SCOPE_ALL]:
+    "Full access — view every company record the way an admin does, create records, and approve or reject.",
+  read: "GET only — lists, views, dashboards, and downloads for the whole company.",
+  approve: "POST — approve or reject records (use together with read).",
+  write:
+    "POST and PATCH — create records and corrections. Send user_id of the DLE the record belongs to. Company comes from the API key.",
 };
 
 export const buildPortalApiAuthManual = (baseUrl = "") => {
