@@ -26,7 +26,7 @@ import {
 } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { userHasPortalPermission } from '../../../utils/portalAccess'
-import { getSessionUser, userCanManageAllWork, userCanUploadJammuPreSignature } from '../../../utils/userRoles'
+import { getSessionUser, userCanManageAllWork } from '../../../utils/userRoles'
 import {
   billingLabel,
   connectionLabel,
@@ -40,7 +40,6 @@ import {
   updateJammuPreApproval,
 } from './jammuPreShared'
 import { downloadJammuPreFormPdf } from './jammuPrePdf'
-import JammuPreSignatureCard from './JammuPreSignatureCard'
 import '../../../styles/jammu-srt.css'
 
 const PHOTOS = [
@@ -122,7 +121,6 @@ const JammuPreDetails = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const canManage = userCanManageAllWork()
-  const canUploadSignature = userCanUploadJammuPreSignature()
   const canAdd = userHasPortalPermission(getSessionUser(), PORTAL_JAMMU_PRE_ADD)
   const [row, setRow] = useState(null)
   const [error, setError] = useState('')
@@ -233,7 +231,6 @@ const JammuPreDetails = () => {
     <>
       <PageHeader />
       <div className="main-content">
-        {canUploadSignature ? <JammuPreSignatureCard /> : null}
         <div className="card border-0 shadow-sm overflow-hidden">
           {loading ? (
             <div className="pre-detail-state">
