@@ -753,6 +753,13 @@ export const PORTAL_API_ROUTE_CATALOG = [
     module: "jammu_pre",
     scope: "read",
     method: "GET",
+    path: "/api/jk/pre/signature",
+    description: "Company firm signature used on the J&K SRT pre survey form PDF. Empty when none is uploaded.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "read",
+    method: "GET",
     path: "/api/jk/pre/:id",
     description: "One J&K SRT pre survey, including terrace, meter, and electricity bill photo URLs.",
   },
@@ -769,7 +776,14 @@ export const PORTAL_API_ROUTE_CATALOG = [
     method: "POST",
     path: "/api/jk/pre/store",
     description:
-      "Create a J&K SRT pre survey for a building in Jammu or Kashmir. Multipart fields match the form. Photos: terrace_image, meter_image, bill_image. Send user_id of the DLE.",
+      "Create a J&K SRT pre survey for a building in Jammu or Kashmir. Multipart fields match the form. terrace_image is required. meter_image and bill_image are optional. Send user_id of the DLE.",
+  },
+  {
+    module: "jammu_pre",
+    scope: "approve",
+    method: "POST",
+    path: "/api/jk/pre/signature",
+    description: "Upload the firm signature image for J&K SRT pre survey PDFs. Multipart field: signature_image.",
   },
   {
     module: "jammu_pre",

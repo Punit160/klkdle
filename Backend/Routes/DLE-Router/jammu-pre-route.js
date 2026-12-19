@@ -1,6 +1,9 @@
 import express from "express";
 import { persistObjectUploads } from "../../Middleware/objectUploadMiddleware.js";
-import { jammuPreSurveyUpload } from "../../Middleware/jammuPreUploadMiddleware.js";
+import {
+  jammuPreSignatureUpload,
+  jammuPreSurveyUpload,
+} from "../../Middleware/jammuPreUploadMiddleware.js";
 import {
   requireAnyPortalPermission,
   requirePortalPermission,
@@ -8,8 +11,11 @@ import {
 import { requireAdminOrPortalManager } from "../../Middleware/requireUserMasterAdmin.js";
 import {
   downloadJammuPreImagesZip,
+  downloadJammuPreSignatureFile,
+  getJammuPreSignature,
   jammuPreReport,
   listJammuPreSurveys,
+  saveJammuPreSignature,
   storeJammuPreSurvey,
   updateJammuPreApproval,
   viewJammuPreSurvey,
@@ -23,6 +29,16 @@ const canOpen = requireAnyPortalPermission(["portal.jammu.pre.read", "portal.jam
 router.get("/list", canRead, listJammuPreSurveys);
 router.get("/report", canRead, jammuPreReport);
 router.post("/store", canAdd, jammuPreSurveyUpload, persistObjectUploads, storeJammuPreSurvey);
+router.get("/signature", canRead, requireAdminOrPortalManager, getJammuPreSignature);
+router.get("/signature/file", canOpen, downloadJammuPreSignatureFile);
+router.post(
+  "/signature",
+  canRead,
+  requireAdminOrPortalManager,
+  jammuPreSignatureUpload,
+  persistObjectUploads,
+  saveJammuPreSignature
+);
 router.get("/:id/images", canOpen, downloadJammuPreImagesZip);
 router.patch("/:id/approval", canRead, requireAdminOrPortalManager, updateJammuPreApproval);
 router.get("/:id", canOpen, viewJammuPreSurvey);

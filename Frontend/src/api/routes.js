@@ -249,6 +249,8 @@ export const api = {
     list: '/api/jk/pre/list',
     report: '/api/jk/pre/report',
     store: '/api/jk/pre/store',
+    signature: '/api/jk/pre/signature',
+    signatureFile: '/api/jk/pre/signature/file',
     view: (id) => `/api/jk/pre/${id}`,
     images: (id) => `/api/jk/pre/${id}/images`,
     approval: (id) => `/api/jk/pre/${id}/approval`,

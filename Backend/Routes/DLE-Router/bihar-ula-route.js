@@ -7,6 +7,7 @@ import {
 } from "../../Middleware/biharUlaUploadMiddleware.js";
 import {
   requireBiharUlaAdd,
+  requireBiharUlaInspectRead,
   requireBiharUlaRead,
   requireBiharUlaReport,
 } from "../../Middleware/portalModulePermission.js";
@@ -42,18 +43,19 @@ const router = express.Router();
 
 const ulaRead = requireBiharUlaRead();
 const ulaAdd = requireBiharUlaAdd();
+const ulaInspectRead = requireBiharUlaInspectRead();
 
 router.get("/payments", requireUserMasterAdmin, listBiharUlaPayments);
 router.get("/payments/:surveyId", requireUserMasterAdmin, getBiharUlaSitePayment);
 router.patch("/payments/:surveyId", requireUserMasterAdmin, updateBiharUlaSitePayment);
 router.post("/payments/:surveyId/expenses", requireUserMasterAdmin, addBiharUlaSiteExpense);
 router.delete("/payments/expenses/:expenseId", requireUserMasterAdmin, deleteBiharUlaSiteExpense);
-router.get("/inspection/list", listBiharUlaInspections);
-router.get("/inspection/site", lookupBiharUlaInspectionSite);
-router.get("/inspection/:id/download-images", downloadBiharUlaInspectionImagesZip);
-router.get("/inspection/:id", getBiharUlaInspection);
-router.patch("/inspection/:id/approval", requireAdminOrPortalManager, updateBiharUlaInspectionApproval);
-router.post("/inspection/store", biharUlaInspectionUpload, storeBiharUlaInspection);
+router.get("/inspection/list", ulaInspectRead, listBiharUlaInspections);
+router.get("/inspection/site", ulaAdd, lookupBiharUlaInspectionSite);
+router.get("/inspection/:id/download-images", ulaRead, downloadBiharUlaInspectionImagesZip);
+router.get("/inspection/:id", ulaRead, getBiharUlaInspection);
+router.patch("/inspection/:id/approval", ulaRead, requireAdminOrPortalManager, updateBiharUlaInspectionApproval);
+router.post("/inspection/store", ulaAdd, biharUlaInspectionUpload, storeBiharUlaInspection);
 router.get("/list", ulaRead, listBiharUlaSurveys);
 router.get("/report", requireBiharUlaReport(), getBiharUlaReport);
 router.get("/check-unique", ulaAdd, checkBiharUlaUniqueController);

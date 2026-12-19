@@ -28,6 +28,7 @@ import {
   PORTAL_JAMMU_PRE_READ,
 } from '../constants/portalPermissions'
 import { userCanAccessPortalModule } from './portalAccess'
+import { userIsAdmin } from './userRoles'
 
 /** Browser path → at least one of these portal permission keys is required. */
 export const PAGE_PATH_PORTAL_PERMISSIONS = {
@@ -45,6 +46,10 @@ export const PAGE_PATH_PORTAL_PERMISSIONS = {
   [pages.bihar.ulaList]: [PORTAL_BIHAR_ULA_READ],
   [pages.bihar.ulaDetails]: [PORTAL_BIHAR_ULA_READ],
   [pages.bihar.ulaDashboard]: [PORTAL_BIHAR_ULA_DASHBOARD],
+  [pages.bihar.ulaInspection]: [PORTAL_BIHAR_ULA_ADD],
+  [pages.bihar.ulaInspectionList]: [PORTAL_BIHAR_ULA_READ],
+  [pages.bihar.ulaInspectionDetails]: [PORTAL_BIHAR_ULA_READ],
+  [pages.bihar.ulaInspectionDashboard]: [PORTAL_BIHAR_ULA_DASHBOARD, PORTAL_BIHAR_ULA_READ],
 
   [pages.up.amcDashboard]: [PORTAL_UP_SSL_AMC_DASHBOARD, PORTAL_UP_SSL_AMC_READ],
   [pages.up.amcUpload]: [PORTAL_UP_SSL_AMC_ADD],
@@ -82,8 +87,13 @@ export const PAGE_PATH_PORTAL_PERMISSIONS = {
   [pages.jammu.preDetails]: [PORTAL_JAMMU_PRE_READ, PORTAL_JAMMU_PRE_ADD],
 }
 
+const FIELD_PATH_PREFIXES = ['/bihar/', '/up/', '/jk/', '/jammu/']
+
 export const userCanAccessPagePath = (user, path) => {
   const required = PAGE_PATH_PORTAL_PERMISSIONS[path]
-  if (!required?.length) return true
-  return userCanAccessPortalModule(user, required)
+  if (required?.length) return userCanAccessPortalModule(user, required)
+  if (FIELD_PATH_PREFIXES.some((prefix) => String(path || '').startsWith(prefix))) {
+    return userIsAdmin(user)
+  }
+  return true
 }

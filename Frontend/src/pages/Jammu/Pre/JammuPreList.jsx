@@ -6,13 +6,16 @@ import localApi from '../../../api/localApi'
 import { api, pages } from '../../../api/routes'
 import { AMC_DOC_APPROVAL, getAmcApprovalBadgeClass, getAmcApprovalLabel } from '../../../utils/amcApproval'
 import { getApiErrorMessage } from '../../../utils/apiError'
-import { userCanManageAllWork } from '../../../utils/userRoles'
+import { userCanManageAllWork, userCanUploadJammuPreSignature } from '../../../utils/userRoles'
 import {
   downloadJammuPreImagesZip,
   formatPreDate,
   stateLabel,
   updateJammuPreApproval,
 } from './jammuPreShared'
+import { downloadJammuPreFormPdf } from './jammuPrePdf'
+import JammuPreSignatureCard from './JammuPreSignatureCard'
+import '../../../styles/jammu-srt.css'
 
 const PER_PAGE = 20
 
@@ -20,6 +23,7 @@ const JammuPreList = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const canManage = userCanManageAllWork()
+  const canUploadSignature = userCanUploadJammuPreSignature()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -104,6 +108,7 @@ const JammuPreList = () => {
         <div className="card">
           <div className="card-body">
             <h4 className="mb-3">J&K SRT Pre Surveys</h4>
+            {canUploadSignature ? <JammuPreSignatureCard /> : null}
             {error ? <div className="alert alert-warning">{error}</div> : null}
             <div className="row g-2 mb-3">
               <div className="col-md-6">
@@ -168,6 +173,20 @@ const JammuPreList = () => {
                         <td className="text-end">
                           <div className="d-flex flex-wrap gap-1 justify-content-end">
                             <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => navigate(`${pages.jammu.preDetails}?id=${row.id}`)}>View</button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary"
+                              disabled={busyId === row.id}
+                              onClick={() => {
+                                setBusyId(row.id)
+                                setError('')
+                                downloadJammuPreFormPdf(row)
+                                  .catch((err) => setError(err.message || 'Could not download the survey form.'))
+                                  .finally(() => setBusyId(''))
+                              }}
+                            >
+                              PDF
+                            </button>
                             {canManage && Number(row.approval_status) !== AMC_DOC_APPROVAL.APPROVED ? (
                               <button type="button" className="btn btn-sm btn-success" disabled={busyId === row.id} onClick={() => approve(row)}>Approve</button>
                             ) : null}

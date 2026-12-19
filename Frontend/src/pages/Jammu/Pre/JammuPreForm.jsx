@@ -11,9 +11,9 @@ import '../../../styles/camera-capture.css'
 import '../../../styles/jammu-srt.css'
 
 const PHOTOS = [
-  { key: 'terrace_image', label: 'Terrace image', hint: 'Shadow-free roof where the plant will go.' },
-  { key: 'meter_image', label: 'Meter image', hint: 'The electricity meter, or the meter point if none is installed.' },
-  { key: 'bill_image', label: 'Electricity bill image', hint: 'A photo of the latest electricity bill.' },
+  { key: 'terrace_image', label: 'Terrace image', hint: 'Shadow-free roof where the plant will go.', required: true },
+  { key: 'meter_image', label: 'Meter image', hint: 'The electricity meter, or the meter point if none is installed.', required: false },
+  { key: 'bill_image', label: 'Electricity bill image', hint: 'A photo of the latest electricity bill.', required: false },
 ]
 
 const empty = {
@@ -109,8 +109,8 @@ const JammuPreForm = () => {
       setError('Enter the proposed solar capacity in kWp.')
       return
     }
-    if (!photos.terrace_image || !photos.meter_image || !photos.bill_image) {
-      setError('Take the terrace, meter, and electricity bill photos.')
+    if (!photos.terrace_image) {
+      setError('Take the terrace photo.')
       return
     }
     if (!gps?.latitude || !gps?.longitude) {
@@ -128,6 +128,7 @@ const JammuPreForm = () => {
       fd.append('latitude', gps.latitude)
       fd.append('longitude', gps.longitude)
       for (const item of PHOTOS) {
+        if (!photos[item.key]) continue
         const file = await dataUrlToUploadFile(photos[item.key], `${item.key}.jpg`)
         fd.append(item.key, file)
       }
@@ -135,7 +136,8 @@ const JammuPreForm = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 180000,
       })
-      const id = res?.data?.data?.id
+      const saved = res?.data?.data
+      const id = saved?.id
       navigate(id ? `${pages.jammu.preDetails}?id=${id}` : pages.jammu.preList)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Could not save the pre survey.'))
@@ -317,7 +319,8 @@ const JammuPreForm = () => {
               <div className="srt-photo-grid mb-4">
                 {PHOTOS.map((item) => (
                   <div key={item.key} className="border rounded p-3">
-                    <strong>{item.label} *</strong>
+                    <strong>{item.label}{item.required ? ' *' : ''}</strong>
+                    {item.required ? null : <span className="text-muted fs-12"> Optional</span>}
                     <p className="text-muted fs-12 mb-2">{item.hint}</p>
                     <CameraCapture
                       label="Open camera"

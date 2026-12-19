@@ -26,6 +26,7 @@
     "feather-icons-react": "^0.7.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
+    "pdf-lib": "^1.17.1",
     "perfect-scrollbar": "^1.5.5",
     "quill": "^2.0.2",
     "react": "^18.3.1",

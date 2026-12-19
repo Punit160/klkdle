@@ -1,4 +1,5 @@
 import prisma from "../../../Config/Prisma.js";
+import { readStoredFileBuffer } from "../../../Utils/objectStorage.js";
 import { resolveStoredFileUrl } from "../../../Utils/publicUrl.js";
 import { resolveJwtUserId } from "../../../Utils/requestUser.js";
 import { sendStoredFilesZip, storedFileEntry } from "../../../Utils/sendStoredZip.js";
@@ -136,6 +137,100 @@ const countBy = (rows, keyFn) => {
   return [...map.entries()]
     .map(([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+};
+
+const serializeSignature = (req, row) => ({
+  signature_image: row?.signature_image || "",
+  signature_url: row?.signature_image ? resolveStoredFileUrl(req, row.signature_image) : "",
+  uploaded_by: row?.uploaded_by || "",
+  updated_at: row?.updated_at || null,
+});
+
+const signatureImageType = (buffer, stored) => {
+  if (buffer?.[0] === 0x89 && buffer?.[1] === 0x50) return "image/png";
+  if (buffer?.[0] === 0xff && buffer?.[1] === 0xd8) return "image/jpeg";
+  const name = String(stored || "").toLowerCase();
+  if (name.endsWith(".png")) return "image/png";
+  return "image/jpeg";
+};
+
+export const getJammuPreSignature = async (req, res) => {
+  try {
+    const companyId = await companyIdFor(req);
+    const row = await prisma.jammuPreSignature.findUnique({ where: { company_id: companyId } });
+    return res.json({ success: true, data: serializeSignature(req, row) });
+  } catch (error) {
+    console.error("JAMMU PRE SIGNATURE GET ERROR:", error);
+    return res.status(500).json({ success: false, message: "Could not load the firm signature." });
+  }
+};
+
+export const downloadJammuPreSignatureFile = async (req, res) => {
+  try {
+    const companyId = await companyIdFor(req);
+    const row = await prisma.jammuPreSignature.findUnique({ where: { company_id: companyId } });
+    if (!row?.signature_image) {
+      return res.status(404).json({ success: false, message: "No firm signature uploaded." });
+    }
+    const buffer = await readStoredFileBuffer(row.signature_image);
+    if (!buffer?.length) {
+      return res.status(404).json({ success: false, message: "No firm signature uploaded." });
+    }
+    res.setHeader("Content-Type", signatureImageType(buffer, row.signature_image));
+    res.setHeader("Cache-Control", "private, max-age=60");
+    return res.send(buffer);
+  } catch (error) {
+    console.error("JAMMU PRE SIGNATURE FILE ERROR:", error);
+    return res.status(500).json({ success: false, message: "Could not open the firm signature." });
+  }
+};
+
+export const saveJammuPreSignature = async (req, res) => {
+  try {
+    if (!requestCanManageAllWork(req)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only an admin or a manager can upload the firm signature.",
+      });
+    }
+    const file = req.files?.signature_image?.[0];
+    const stored = file?.storedPath || "";
+    const mime = String(file?.mimetype || "").toLowerCase();
+    const name = String(file?.originalname || stored).toLowerCase();
+    const imageOk =
+      mime === "image/png" ||
+      mime === "image/jpeg" ||
+      mime === "image/jpg" ||
+      /\.(png|jpe?g)$/.test(name);
+    if (!stored || !imageOk) {
+      return res.status(422).json({ success: false, message: "Upload a PNG or JPG signature." });
+    }
+    const companyId = await companyIdFor(req);
+    const uploadedBy =
+      clip(req.actorUser?.name || req.user?.name || req.user?.email, 255) ||
+      (isExternalPortalRequest(req) ? "external portal" : resolveJwtUserId(req));
+    const row = await prisma.jammuPreSignature.upsert({
+      where: { company_id: companyId },
+      create: {
+        company_id: companyId,
+        signature_image: stored,
+        uploaded_by: uploadedBy,
+      },
+      update: {
+        signature_image: stored,
+        uploaded_by: uploadedBy,
+        updated_at: new Date(),
+      },
+    });
+    return res.json({
+      success: true,
+      message: "Firm signature saved.",
+      data: serializeSignature(req, row),
+    });
+  } catch (error) {
+    console.error("JAMMU PRE SIGNATURE SAVE ERROR:", error);
+    return res.status(500).json({ success: false, message: "Could not save the firm signature." });
+  }
 };
 
 export const listJammuPreSurveys = async (req, res) => {
@@ -285,10 +380,10 @@ export const storeJammuPreSurvey = async (req, res) => {
     const terrace = req.files?.terrace_image?.[0]?.storedPath || "";
     const meter = req.files?.meter_image?.[0]?.storedPath || "";
     const bill = req.files?.bill_image?.[0]?.storedPath || "";
-    if (!terrace || !meter || !bill) {
+    if (!terrace) {
       return res.status(422).json({
         success: false,
-        message: "Terrace, meter, and electricity bill photos are required.",
+        message: "Terrace photo is required.",
       });
     }
 
@@ -330,8 +425,8 @@ export const storeJammuPreSurvey = async (req, res) => {
         existing_spp_detail: existingSpp ? existingDetail : null,
         proposed_capacity: proposed,
         terrace_image: terrace,
-        meter_image: meter,
-        bill_image: bill,
+        meter_image: meter || null,
+        bill_image: bill || null,
       },
     });
 

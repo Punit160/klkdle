@@ -41,6 +41,8 @@ export const userCanManageAllWork = (user) => {
   return getPortalRoleKinds(user).includes('manager')
 }
 
+export const userCanUploadJammuPreSignature = (user) => userCanManageAllWork(user)
+
 export const userSkipsFieldPunchIn = (user) => {
   if (userIsAdmin(user)) return true
   const kinds = getPortalRoleKinds(user)

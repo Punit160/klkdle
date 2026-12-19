@@ -1,7 +1,10 @@
 import express from "express";
 import { attachPortalCompanyOrSkipRouter } from "../../Utils/portalCompany.js";
 import { persistObjectUploads } from "../../Middleware/objectUploadMiddleware.js";
-import { jammuPreSurveyUpload } from "../../Middleware/jammuPreUploadMiddleware.js";
+import {
+  jammuPreSignatureUpload,
+  jammuPreSurveyUpload,
+} from "../../Middleware/jammuPreUploadMiddleware.js";
 import {
   bindPortalWriteActor,
   portalExternalAuth,
@@ -10,8 +13,11 @@ import {
 } from "../../Middleware/portalExternalAuth.js";
 import {
   downloadJammuPreImagesZip,
+  downloadJammuPreSignatureFile,
+  getJammuPreSignature,
   jammuPreReport,
   listJammuPreSurveys,
+  saveJammuPreSignature,
   storeJammuPreSurvey,
   updateJammuPreApproval,
   viewJammuPreSurvey,
@@ -48,6 +54,15 @@ const approvalFromBody = (req, res, next) => {
 
 router.get("/list", ...readStack, listJammuPreSurveys);
 router.get("/report", ...readStack, jammuPreReport);
+router.get("/signature", ...readStack, getJammuPreSignature);
+router.get("/signature/file", ...readStack, downloadJammuPreSignatureFile);
+router.post(
+  "/signature",
+  ...approveStack,
+  jammuPreSignatureUpload,
+  persistObjectUploads,
+  saveJammuPreSignature
+);
 router.post(
   "/store",
   ...writeStack,
